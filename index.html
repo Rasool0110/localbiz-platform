@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LocalBiz | Business Login</title>
+    <title>LocalBiz | Login</title>
 
     <style>
         * {
@@ -145,80 +145,187 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="./supabase-config.js"></script>
 
-    
-<script>
-    const localBizClient = window.localBizSupabase;
+    <script>
+        const localBizClient = window.localBizSupabase;
 
-    const loginForm = document.getElementById("loginForm");
-    const loginButton = document.getElementById("loginButton");
-    const message = document.getElementById("message");
+        const loginForm = document.getElementById("loginForm");
+        const loginButton = document.getElementById("loginButton");
+        const message = document.getElementById("message");
 
-    function showMessage(text, type) {
-        message.textContent = text;
-        message.className = type;
-    }
+        function showMessage(text, type) {
+            message.textContent = text;
+            message.className = type;
+        }
 
-    // Check whether the user is already logged in.
-    async function checkExistingSession() {
-        try {
-            const { data, error } = await localBizClient.auth.getSession();
+        function setLoading(isLoading, buttonText) {
+            loginButton.disabled = isLoading;
+            loginButton.textContent = buttonText;
+        }
 
-            if (error) {
-                showMessage(error.message, "error");
+        // Identify the user and redirect to the correct dashboard.
+        async function redirectUser(userId) {
+
+            showMessage("Checking account permissions...", "success");
+
+            // STEP 1: Check whether the user is a platform admin.
+            const {
+                data: isPlatformAdmin,
+                error: platformError
+            } = await localBizClient.rpc("is_platform_admin");
+
+            if (platformError) {
+                throw new Error(
+                    "Unable to verify platform admin permissions: " +
+                    platformError.message
+                );
+            }
+
+            if (isPlatformAdmin === true) {
+                showMessage(
+                    "Platform admin verified. Opening dashboard...",
+                    "success"
+                );
+
+                window.location.replace("./platform-admin.html");
                 return;
             }
 
-            if (data.session) {
-                window.location.href = "./admin.html";
+            // STEP 2: Check active business admin membership.
+            const {
+                data: memberships,
+                error: membershipError
+            } = await localBizClient
+                .from("business_users")
+                .select("business_id, role, is_active")
+                .eq("user_id", userId)
+                .eq("is_active", true)
+                .in("role", ["owner", "admin"])
+                .limit(1);
+
+            if (membershipError) {
+                throw new Error(
+                    "Unable to verify business permissions: " +
+                    membershipError.message
+                );
             }
-        } catch (error) {
-            showMessage(error.message, "error");
-        }
-    }
 
-    // Handle login form submission.
-    loginForm.addEventListener("submit", async function(event) {
-        event.preventDefault();
+            if (memberships && memberships.length > 0) {
+                showMessage(
+                    "Business admin verified. Opening dashboard...",
+                    "success"
+                );
 
-        loginButton.disabled = true;
-        loginButton.textContent = "Signing in...";
-
-        showMessage("", "");
-
-        const email = document.getElementById("email").value.trim();
-        const password = document.getElementById("password").value;
-
-        try {
-            const { data, error } = await localBizClient.auth.signInWithPassword({
-                email: email,
-                password: password
-            });
-
-            if (error) {
-                showMessage(error.message, "error");
+                window.location.replace("./admin.html");
                 return;
             }
 
-            if (data.session) {
-                showMessage("Login successful. Opening dashboard...", "success");
+            // STEP 3: No authorized dashboard access.
+            await localBizClient.auth.signOut();
 
-                window.location.href = "./admin.html";
-            } else {
-                showMessage("Login failed. Please try again.", "error");
+            showMessage(
+                "Access denied. Your account does not have platform admin or business admin permissions.",
+                "error"
+            );
+        }
+
+        // Check an existing authenticated session.
+        async function checkExistingSession() {
+
+            try {
+
+                const {
+                    data,
+                    error
+                } = await localBizClient.auth.getSession();
+
+                if (error) {
+                    throw error;
+                }
+
+                if (data.session && data.session.user) {
+                    setLoading(true, "Checking account...");
+
+                    await redirectUser(data.session.user.id);
+                }
+
+            } catch (error) {
+
+                showMessage(error.message, "error");
+
+            } finally {
+
+                setLoading(false, "Sign In");
+
+            }
+        }
+
+        // Handle login form submission.
+        loginForm.addEventListener("submit", async function(event) {
+
+            event.preventDefault();
+
+            setLoading(true, "Signing in...");
+            showMessage("", "");
+
+            const email = document
+                .getElementById("email")
+                .value
+                .trim();
+
+            const password = document
+                .getElementById("password")
+                .value;
+
+            try {
+
+                const {
+                    data,
+                    error
+                } = await localBizClient.auth.signInWithPassword({
+                    email: email,
+                    password: password
+                });
+
+                if (error) {
+                    throw error;
+                }
+
+                if (!data.user) {
+                    throw new Error("Unable to retrieve authenticated user.");
+                }
+
+                await redirectUser(data.user.id);
+
+            } catch (error) {
+
+                showMessage(
+                    "Login error: " + error.message,
+                    "error"
+                );
+
+                setLoading(false, "Sign In");
+
             }
 
-        } catch (error) {
-            showMessage("Login error: " + error.message, "error");
+        });
 
-        } finally {
-            loginButton.disabled = false;
-            loginButton.textContent = "Sign In";
+        // Verify Supabase configuration and check existing session.
+        if (!localBizClient) {
+
+            showMessage(
+                "Supabase configuration not found. Please check supabase-config.js.",
+                "error"
+            );
+
+            setLoading(true, "Unavailable");
+
+        } else {
+
+            checkExistingSession();
+
         }
-    });
 
-    // Run session check when the page loads.
-    checkExistingSession();
-</script>
+    </script>
 
 </body>
 </html>
