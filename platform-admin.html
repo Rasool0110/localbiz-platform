@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LocalBiz | Platform Admin</title>
+<style>
+:root{--blue:#2563eb;--ink:#172033;--muted:#64748b;--line:#e2e8f0;--bg:#f3f6fb;--green:#15803d;--red:#b91c1c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Arial,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:17px 28px;background:#fff;box-shadow:0 2px 10px #0f172a0c}
+header h2{margin:0;color:var(--blue)}button,a{font:inherit}button{cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}
+.signout{border:0;border-radius:8px;background:#dc2626;color:#fff;padding:10px 16px}
+main{max-width:1200px;margin:30px auto;padding:0 20px}.welcome{margin-bottom:22px}.welcome h1{margin:0 0 7px;font-size:28px}
+.muted,.subtle{color:var(--muted)}#status,#message{padding:13px 15px;border-radius:9px;background:#fff;margin:14px 0}
+.error{color:var(--red)!important}.success{color:var(--green)!important}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin:20px 0}
+.stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px}.stat small{display:block;color:var(--muted);margin-bottom:9px}.stat strong{font-size:28px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:13px;padding:22px;margin-top:20px}.panel h2{margin:0 0 8px}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}.toolbar input,.toolbar select{padding:11px 12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;background:#fff}
+.toolbar input{flex:1;min-width:220px}.refresh{border:0;border-radius:8px;background:var(--blue);color:#fff;padding:11px 16px;font-weight:600}
+.business-list{display:grid;gap:13px}.business{border:1px solid var(--line);border-radius:11px;padding:17px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center}
+.business h3{margin:0 0 7px;overflow-wrap:anywhere}.meta{display:flex;flex-wrap:wrap;gap:8px 16px;color:var(--muted);font-size:13px}
+.status-pill{display:inline-block;border-radius:20px;padding:5px 10px;font-size:12px;font-weight:700;text-transform:capitalize;background:#f1f5f9;color:#475569}
+.status-active{background:#dcfce7;color:#166534}.status-suspended{background:#fee2e2;color:#991b1b}
+.actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.actions button,.actions a{display:inline-block;text-decoration:none;border:0;border-radius:7px;padding:9px 12px;font-size:13px;font-weight:600}
+.open-store{background:#eff6ff;color:#1d4ed8}.open-dashboard{background:#e2e8f0;color:#1e293b}.suspend{background:#fee2e2;color:#991b1b}.activate{background:#dcfce7;color:#166534}
+.empty{padding:25px;text-align:center;color:var(--muted);border:1px dashed #cbd5e1;border-radius:9px}.note{font-size:13px;line-height:1.5;color:var(--muted)}
+@media(max-width:700px){header{padding:14px 17px}main{margin:20px auto}.stats{grid-template-columns:1fr}.business{grid-template-columns:1fr}.actions{justify-content:flex-start}.panel{padding:16px}}
+</style>
+</head>
+<body>
+<header><h2>LocalBiz <span style="color:#64748b;font-size:14px;font-weight:400">Platform</span></h2><button class="signout" id="logoutButton" type="button">Sign Out</button></header>
+<main>
+<section class="welcome"><h1>Platform Admin</h1><p class="muted" id="accountLabel">Checking your platform access...</p></section>
+<div id="status" role="status">Verifying platform administrator access...</div>
+<section id="dashboard" hidden>
+<div class="stats">
+<div class="stat"><small>Total businesses</small><strong id="totalCount">0</strong></div>
+<div class="stat"><small>Active businesses</small><strong id="activeCount">0</strong></div>
+<div class="stat"><small>Suspended / other status</small><strong id="inactiveCount">0</strong></div>
+</div>
+<section class="panel">
+<h2>Business Management</h2><p class="muted">Review registered businesses and manage their platform access.</p>
+<div class="toolbar">
+<input id="searchInput" type="search" placeholder="Search by business name, slug or type">
+<select id="statusFilter" aria-label="Filter by status"><option value="all">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="other">Other statuses</option></select>
+<button class="refresh" id="refreshButton" type="button">Refresh</button>
+</div>
+<div id="message" role="status" hidden></div>
+<div id="businessList" class="business-list"><div class="empty">Loading businesses...</div></div>
+<p class="note">Storefront links use storefront.html?store=SLUG. Business Dashboard opens your existing admin.html. Status changes update the businesses table. Storefront access and ordering also depend on checks in the storefront and database order function.</p>
+</section>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./supabase-config.js"></script>
+<script>
+"use strict";
+const client=window.localBizSupabase;
+const statusBox=document.getElementById("status"),dashboard=document.getElementById("dashboard"),accountLabel=document.getElementById("accountLabel");
+const businessList=document.getElementById("businessList"),messageBox=document.getElementById("message"),searchInput=document.getElementById("searchInput");
+const statusFilter=document.getElementById("statusFilter"),refreshButton=document.getElementById("refreshButton"),logoutButton=document.getElementById("logoutButton");
+let businesses=[],busyBusinessIds=new Set();
+function setStatus(message,isError=false){statusBox.hidden=false;statusBox.textContent=message;statusBox.classList.toggle("error",isError)}
+function showMessage(message,type="success"){messageBox.hidden=false;messageBox.textContent=message;messageBox.className=type}
+function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]))}
+function normalizeStatus(value){return String(value||"unknown").trim().toLowerCase()}
+function updateStats(){const active=businesses.filter(b=>normalizeStatus(b.status)==="active").length;document.getElementById("totalCount").textContent=businesses.length;document.getElementById("activeCount").textContent=active;document.getElementById("inactiveCount").textContent=businesses.length-active}
+function getFilteredBusinesses(){
+ const q=searchInput.value.trim().toLowerCase(),filter=statusFilter.value;
+ return businesses.filter(b=>{
+  const matchesText=!q||[b.business_name,b.slug,b.business_type,b.description].some(v=>String(v||"").toLowerCase().includes(q));
+  const state=normalizeStatus(b.status),matchesStatus=filter==="all"||(filter==="active"&&state==="active")||(filter==="suspended"&&state==="suspended")||(filter==="other"&&state!=="active"&&state!=="suspended");
+  return matchesText&&matchesStatus
+ })
+}
+function renderBusinesses(){
+ updateStats();const rows=getFilteredBusinesses();
+ if(!rows.length){businessList.innerHTML='<div class="empty">No businesses match this search.</div>';return}
+ businessList.innerHTML=rows.map(b=>{
+  const state=normalizeStatus(b.status),pillClass=state==="active"?"status-active":(state==="suspended"?"status-suspended":"");
+  const storeUrl="./storefront.html?store="+encodeURIComponent(b.slug||"");
+  const statusAction=state==="active"
+   ?`<button type="button" class="suspend" data-action="suspend" data-id="${escapeHtml(b.id)}" ${busyBusinessIds.has(b.id)?"disabled":""}>Suspend</button>`
+   :`<button type="button" class="activate" data-action="activate" data-id="${escapeHtml(b.id)}" ${busyBusinessIds.has(b.id)?"disabled":""}>Activate</button>`;
+  return `<article class="business"><div><h3>${escapeHtml(b.business_name||"Unnamed business")}</h3>
+  <div class="meta"><span>Type: ${escapeHtml(b.business_type||"Not set")}</span><span>Slug: ${escapeHtml(b.slug||"Not set")}</span><span>ID: ${escapeHtml(b.id)}</span></div>
+  <p class="subtle">${escapeHtml(b.description||"")}</p><span class="status-pill ${pillClass}">${escapeHtml(state)}</span></div>
+  <div class="actions"><a class="open-store" href="${storeUrl}" target="_blank" rel="noopener">Open Storefront</a><a class="open-dashboard" href="./admin.html" target="_blank" rel="noopener">Business Dashboard</a>${statusAction}</div></article>`
+ }).join("")
+}
+async function loadBusinesses(){
+ refreshButton.disabled=true;businessList.innerHTML='<div class="empty">Loading businesses...</div>';
+ try{
+  const {data,error}=await client.from("businesses").select("id,business_name,slug,business_type,description,status").order("created_at",{ascending:false});
+  if(error)throw error;businesses=data||[];renderBusinesses();showMessage("Loaded "+businesses.length+" business record(s).","success")
+ }catch(error){
+  console.error("Business list error:",error);businessList.innerHTML='<div class="empty">Unable to load businesses. Check the platform administrator read policy.</div>';showMessage(error.message||"Unable to load businesses.","error")
+ }finally{refreshButton.disabled=false}
+}
+async function changeBusinessStatus(id,nextStatus){
+ const business=businesses.find(b=>b.id===id);if(!business)return;
+ const label=business.business_name||"this business",action=nextStatus==="suspended"?"suspend":"activate";
+ if(!window.confirm(`Are you sure you want to ${action} ${label}?`))return;
+ busyBusinessIds.add(id);renderBusinesses();
+ try{
+  const {data,error}=await client.from("businesses").update({status:nextStatus}).eq("id",id).select("id,business_name,slug,business_type,description,status").single();
+  if(error)throw error;businesses=businesses.map(item=>item.id===id?data:item);renderBusinesses();
+  showMessage(`${label} has been ${nextStatus==="active"?"activated":"suspended"}.`,"success")
+ }catch(error){console.error("Business status update error:",error);showMessage(error.message||"Could not update status. Check the platform administrator update policy and status constraint.","error")}
+ finally{busyBusinessIds.delete(id);renderBusinesses()}
+}
+businessList.addEventListener("click",event=>{const button=event.target.closest("button[data-action]");if(!button)return;changeBusinessStatus(button.dataset.id,button.dataset.action==="suspend"?"suspended":"active")});
+searchInput.addEventListener("input",renderBusinesses);statusFilter.addEventListener("change",renderBusinesses);refreshButton.addEventListener("click",loadBusinesses);
+logoutButton.addEventListener("click",async()=>{
+ logoutButton.disabled=true;
+ try{const {error}=await client.auth.signOut();if(error)throw error;window.location.href="./index.html"}
+ catch(error){showMessage(error.message||"Unable to sign out.","error");logoutButton.disabled=false}
+});
+async function initializePlatformAdmin(){
+ if(!client){setStatus("Supabase client is not initialized. Check supabase-config.js.",true);return}
+ try{
+  const {data:sessionData,error:sessionError}=await client.auth.getSession();if(sessionError)throw sessionError;
+  const session=sessionData.session;if(!session){setStatus("You are not signed in. Sign in using your LocalBiz account.",true);return}
+  accountLabel.textContent=session.user.email||"Signed-in account";
+  // Database allowlist function is the authorization source, not a frontend email check.
+  const {data:isAdmin,error:adminError}=await client.rpc("is_platform_admin");if(adminError)throw adminError;
+  if(isAdmin!==true){setStatus("Access denied. This account is not registered as a platform administrator.",true);return}
+  setStatus("Platform administrator access verified.");dashboard.hidden=false;await loadBusinesses()
+ }catch(error){console.error("Platform admin initialization error:",error);setStatus("Unable to verify platform access: "+(error.message||"Unknown error"),true)}
+}
+initializePlatformAdmin();
+</script>
+</body>
+</html>
