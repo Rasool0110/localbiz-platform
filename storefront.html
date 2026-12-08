@@ -205,6 +205,27 @@
       margin-bottom: 11px;
     }
 
+    .product-original-price,
+    .cart-original-price {
+      color: var(--muted);
+      text-decoration: line-through;
+      font-size: 12px;
+      font-weight: 400;
+      margin-left: 6px;
+    }
+
+    .product-discount,
+    .cart-discount {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 3px 6px;
+      border-radius: 5px;
+      background: #dcfce7;
+      color: #166534;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
     .add-cart-button {
       width: 100%;
       border: 0;
@@ -624,20 +645,40 @@ function formatCurrency(value) {
   });
 }
 
-function getProductPrice(product) {
-  const value =
-    product.selling_price !== null &&
-    product.selling_price !== undefined
-      ? product.selling_price
-      : product.price;
-
-  const price = Number(value);
-
-  if (!Number.isFinite(price) || price < 0) {
+function getProductPriceDetails(product) {
+  if (
+    product.selling_price === null ||
+    product.selling_price === undefined ||
+    product.selling_price === ""
+  ) {
     return null;
   }
 
-  return price;
+  const basePrice = Number(product.selling_price);
+  const discountPercent = Number(product.discount_percent ?? 0);
+
+  if (
+    !Number.isFinite(basePrice) ||
+    basePrice < 0 ||
+    !Number.isFinite(discountPercent) ||
+    discountPercent < 0 ||
+    discountPercent > 100
+  ) {
+    return null;
+  }
+
+  const finalPrice = basePrice * (1 - discountPercent / 100);
+
+  return {
+    basePrice,
+    discountPercent,
+    finalPrice
+  };
+}
+
+function getProductPrice(product) {
+  const details = getProductPriceDetails(product);
+  return details ? details.finalPrice : null;
 }
 
 function applyTheme(color, secondaryColor) {
@@ -810,7 +851,7 @@ function addCategoryButton(label, categoryId) {
 async function loadProducts() {
   const { data, error } = await localBizClient
     .from("products")
-    .select("id,category_id,product_name,description,product_image_url,price,selling_price,product_type,display_order")
+    .select("id,business_id,category_id,product_name,slug,description,sku,product_image_url,selling_price,discount_percent,is_published,display_order")
     .eq("business_id", currentBusiness.id)
     .eq("is_published", true)
     .order("display_order", { ascending: true });
@@ -962,10 +1003,25 @@ function renderCart() {
     details.appendChild(name);
 
     if (showPrices && price !== null) {
+      const priceDetails = getProductPriceDetails(product);
       const priceText = document.createElement("div");
       priceText.className = "cart-item-price";
-      priceText.textContent =
-        formatCurrency(price) + " each";
+
+      priceText.appendChild(
+        document.createTextNode(formatCurrency(price) + " each")
+      );
+
+      if (priceDetails && priceDetails.discountPercent > 0) {
+        const originalPrice = document.createElement("span");
+        originalPrice.className = "cart-original-price";
+        originalPrice.textContent = formatCurrency(priceDetails.basePrice);
+        priceText.appendChild(originalPrice);
+
+        const discount = document.createElement("span");
+        discount.className = "cart-discount";
+        discount.textContent = priceDetails.discountPercent + "% off";
+        priceText.appendChild(discount);
+      }
 
       details.appendChild(priceText);
     }
@@ -1092,15 +1148,32 @@ function renderProducts() {
       info.appendChild(description);
     }
 
-    const priceValue = getProductPrice(product);
+    const priceDetails = getProductPriceDetails(product);
+    const priceValue = priceDetails ? priceDetails.finalPrice : null;
 
     if (showPrices) {
       const price = document.createElement("div");
       price.className = "product-price";
 
-      price.textContent = priceValue !== null
-        ? formatCurrency(priceValue)
-        : "Price unavailable";
+      if (priceDetails) {
+        price.appendChild(
+          document.createTextNode(formatCurrency(priceDetails.finalPrice))
+        );
+
+        if (priceDetails.discountPercent > 0) {
+          const originalPrice = document.createElement("span");
+          originalPrice.className = "product-original-price";
+          originalPrice.textContent = formatCurrency(priceDetails.basePrice);
+          price.appendChild(originalPrice);
+
+          const discount = document.createElement("span");
+          discount.className = "product-discount";
+          discount.textContent = priceDetails.discountPercent + "% off";
+          price.appendChild(discount);
+        }
+      } else {
+        price.textContent = "Price unavailable";
+      }
 
       info.appendChild(price);
     }
