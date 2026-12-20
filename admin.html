@@ -2954,23 +2954,24 @@ saveProductButton.textContent = "Saving product...";
             savedProductId = data[0].id;
 
         } else {
-            const { data, error } = await localBizClient
-                .from("products")
-                .update(payload)
-.eq("id", productId)
-.eq("business_id", currentBusinessId)
-                .select("id");
+    const { data, error } = await localBizClient
+        .from("products")
+        .insert({
+            business_id: currentBusinessId,
+            ...payload
+        })
+        .select("id")
+        .single();
 
-            if (error) throw error;
+    if (error) throw error;
 
-            if (!data?.length) {
-                throw new Error("Product was not created.");
-            }
+    if (!data?.id) {
+        throw new Error("Product was not created.");
+    }
 
-            savedProductId = data[0].id;
-            newlyCreatedProductId = savedProductId;
-        }
-
+    savedProductId = data.id;
+    newlyCreatedProductId = savedProductId;
+}
         // Save confidential cost in the private table.
         const { error: costError } = await localBizClient
             .from("product_costs")
@@ -3284,6 +3285,20 @@ productImportFile.addEventListener("change", async () => {
     let imported = 0;
     let skipped = 0;
     let failed = 0;
+    const failureDetails = [];
+
+function recordFailure(rowNumber, productName, reason) {
+    failed++;
+
+    const detail = {
+        row: rowNumber,
+        product: productName || "Unknown",
+        reason
+    };
+
+    failureDetails.push(detail);
+    console.error("Product import failure:", detail);
+}
 
     try {
         const rows = await readExcelFile(file);
@@ -3322,25 +3337,33 @@ productImportFile.addEventListener("change", async () => {
             const imageUrl = normalizeImportValue(row["Image URL"]);
 
             if (!name || !categoryName) {
-                failed++;
-                continue;
-            }
+    recordFailure(
+        i + 2,
+        name,
+        "Product Name or Category is missing."
+    );
+    continue;
+}
 
             const categoryId = categoryMap.get(
                 categoryName.toLowerCase()
             );
 
-            if (!categoryId) {
-                failed++;
-                continue;
-            }
+            if (!name || !categoryName) {
+    recordFailure(
+        i + 2,
+        name,
+        "Product Name or Category is missing."
+    );
+    continue;
+}
 
             const slug = generateSlug(name);
 
             if (!slug) {
-                failed++;
-                continue;
-            }
+    recordFailure(i + 2, name, "Invalid product name or slug.");
+    continue;
+}
 
             const normalizedSku = sku.toLowerCase();
 
@@ -3381,10 +3404,13 @@ if (
     !validOrder(order) ||
     !validImageUrl(imageUrl)
 ) {
-    failed++;
+    recordFailure(
+        i + 2,
+        name,
+        `Invalid values: Cost=${costText}, Selling=${sellingText}, Discount=${discountText}, Order=${orderText}, Image URL=${imageUrl}`
+    );
     continue;
 }
-
             const payload = {
     business_id: currentBusinessId,
     category_id: categoryId,
@@ -3406,9 +3432,12 @@ if (
     .single();
 
 if (error) {
-    console.error("Product import row error:", error);
-    failed++;
-    continue;
+   recordFailure(
+    i + 2,
+    name,
+    "Product database insert failed: " + error.message
+);
+continue;
 }
 
 // Save cost price in the private table.
@@ -3451,7 +3480,9 @@ if (normalizedSku) {
         }
 
         await loadProducts();
-
+        if (failureDetails.length > 0) {
+    console.table(failureDetails);
+}
         showMessage(
             productImportMessage,
             `Import completed. Imported: ${imported}, Skipped: ${skipped}, Failed: ${failed}.`,
