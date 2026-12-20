@@ -113,7 +113,75 @@
       color: var(--muted);
       margin: 0;
     }
+    /* Scrolling announcement banner */
 
+.announcement-bar {
+  width: 100%;
+  overflow: hidden;
+  background: var(--primary);
+  color: #ffffff;
+  padding: 12px 0;
+}
+
+.announcement-bar[hidden] {
+  display: none !important;
+}
+
+.announcement-track {
+  display: flex;
+  width: max-content;
+  animation: announcementScroll 30s linear infinite;
+}
+
+.announcement-group {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.announcement-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 35px;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.announcement-item::before {
+  content: "📢";
+}
+
+.announcement-item:hover {
+  text-decoration: underline;
+}
+
+.announcement-bar:hover .announcement-track {
+  animation-play-state: paused;
+}
+
+@keyframes announcementScroll {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .announcement-track {
+    animation: none;
+  }
+
+  .announcement-bar {
+    overflow-x: auto;
+  }
+}
     main {
       max-width: 1150px;
       margin: auto;
@@ -567,7 +635,17 @@
     </button>
   </div>
 </header>
+<!-- Scrolling Announcements -->
 
+<div
+  id="announcementBar"
+  class="announcement-bar"
+  hidden
+  aria-label="Store announcements"
+>
+  <div id="announcementTrack" class="announcement-track">
+  </div>
+</div>
 <section class="hero">
   <img id="businessBanner" alt="Store banner">
   <h2 id="heroTitle"></h2>
@@ -687,6 +765,11 @@ const categoryList = document.getElementById("categoryList");
 const productGrid = document.getElementById("productGrid");
 const statusMessage = document.getElementById("statusMessage");
 const productSearch = document.getElementById("productSearch");
+const announcementBar =
+  document.getElementById("announcementBar");
+
+const announcementTrack =
+  document.getElementById("announcementTrack");
 const promotionalVideoSection =
   document.getElementById("promotionalVideoSection");
 
@@ -883,6 +966,113 @@ async function loadSettings() {
     heroSubtitle.textContent = data.hero_subtitle || "";
 
     showPrices = data.show_prices !== false;
+  }
+}
+async function loadAnnouncements() {
+
+  announcementBar.hidden = true;
+  announcementTrack.replaceChildren();
+
+  try {
+
+    const { data, error } = await localBizClient
+      .from("store_announcements")
+      .select(`
+        id,
+        message,
+        link_url,
+        display_order,
+        is_active,
+        starts_at,
+        ends_at
+      `)
+      .eq("business_id", currentBusiness.id)
+      .eq("is_active", true)
+      .order("display_order", { ascending: true });
+
+    if (error) throw error;
+
+    const now = Date.now();
+
+    const activeAnnouncements = (data || []).filter(item => {
+
+      if (!item.message || !item.message.trim()) {
+        return false;
+      }
+
+      const startsAt = item.starts_at
+        ? new Date(item.starts_at).getTime()
+        : null;
+
+      const endsAt = item.ends_at
+        ? new Date(item.ends_at).getTime()
+        : null;
+
+      if (startsAt !== null && (!Number.isFinite(startsAt) || startsAt > now)) {
+        return false;
+      }
+
+      if (endsAt !== null && (!Number.isFinite(endsAt) || endsAt < now)) {
+        return false;
+      }
+
+      return true;
+    });
+
+    if (activeAnnouncements.length === 0) {
+      return;
+    }
+
+    function createAnnouncementGroup() {
+
+      const group = document.createElement("div");
+      group.className = "announcement-group";
+
+      activeAnnouncements.forEach(item => {
+
+        let element;
+
+        if (item.link_url) {
+          try {
+            const url = new URL(item.link_url);
+
+            if (["https:", "http:"].includes(url.protocol)) {
+              element = document.createElement("a");
+              element.href = url.href;
+              element.target = "_blank";
+              element.rel = "noopener noreferrer";
+            }
+          } catch {
+            // Invalid links are displayed as plain text.
+          }
+        }
+
+        if (!element) {
+          element = document.createElement("span");
+        }
+
+        element.className = "announcement-item";
+        element.textContent = item.message;
+
+        group.appendChild(element);
+      });
+
+      return group;
+    }
+
+    // Two identical groups create a continuous scrolling loop.
+    announcementTrack.appendChild(createAnnouncementGroup());
+    announcementTrack.appendChild(createAnnouncementGroup());
+
+    announcementBar.hidden = false;
+
+  } catch (error) {
+
+    console.error("Unable to load announcements:", error);
+
+    // Do not interrupt storefront loading.
+    announcementBar.hidden = true;
+
   }
 }
 async function loadStoreVideos() {
@@ -1415,11 +1605,11 @@ async function initializeStorefront() {
     }
 
     await loadBusiness();
-    await loadSettings();
-    await loadStoreVideos();
-    await loadCategories();
-    await loadProducts();
-
+  await loadSettings();
+  await loadAnnouncements();
+  await loadStoreVideos();
+  await loadCategories();
+  await loadProducts();
   } catch (error) {
     console.error("Storefront loading error:", error);
 
