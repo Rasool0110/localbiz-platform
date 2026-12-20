@@ -3904,6 +3904,7 @@ async function loadStoreAppearance() {
 // --------------------------------------------------
 
 
+
 async function loadDashboard() {
     try {
         // 1. Check the logged-in session
@@ -3921,43 +3922,96 @@ async function loadDashboard() {
 
         userEmail.textContent = "Logged in as: " + session.user.email;
 
-        // 2. Find the user's active business membership
-        const { data: memberships, error: membershipError } =
-            await localBizClient
+        // 2. Check whether the signed-in user is a Platform Admin
+        const {
+            data: isPlatformAdmin,
+            error: platformAdminError
+        } = await localBizClient.rpc("is_platform_admin");
+
+        if (platformAdminError) throw platformAdminError;
+
+        // 3. Read the requested business ID from the URL
+        const requestedBusinessId =
+            new URLSearchParams(window.location.search)
+                .get("business_id");
+
+        // Validate the supplied business ID before using it
+        if (
+            requestedBusinessId &&
+            !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+                .test(requestedBusinessId)
+        ) {
+            throw new Error("Invalid business ID in the dashboard URL.");
+        }
+
+        let membership = null;
+
+        // 4. Resolve the business access context
+        if (isPlatformAdmin === true) {
+
+            // Platform Admin must select a business
+            if (!requestedBusinessId) {
+                throw new Error(
+                    "No business selected. Please open a business from the Platform Admin dashboard."
+                );
+            }
+
+            currentBusinessId = requestedBusinessId;
+            currentBusinessRole = "platform_admin";
+
+        } else {
+
+            // Normal business users must have an active membership
+            let membershipQuery = localBizClient
                 .from("business_users")
                 .select("business_id,role,is_active")
                 .eq("user_id", session.user.id)
                 .eq("is_active", true);
 
-        if (membershipError) throw membershipError;
+            // If a business ID was supplied, verify membership in that business
+            if (requestedBusinessId) {
+                membershipQuery = membershipQuery.eq(
+                    "business_id",
+                    requestedBusinessId
+                );
+            }
 
-        if (!memberships || memberships.length === 0) {
-            statusElement.textContent =
-                "No active business membership found.";
-            return;
+            const {
+                data: memberships,
+                error: membershipError
+            } = await membershipQuery;
+
+            if (membershipError) throw membershipError;
+
+            if (!memberships || memberships.length === 0) {
+                throw new Error(
+                    "You do not have an active membership for the selected business."
+                );
+            }
+
+            if (memberships.length !== 1) {
+                throw new Error(
+                    "Multiple business memberships found. Please select a business."
+                );
+            }
+
+            membership = memberships[0];
+
+            currentBusinessId = membership.business_id;
+            currentBusinessRole = membership.role;
         }
 
-        if (memberships.length !== 1) {
-            statusElement.textContent =
-                "Multiple business memberships found. Business selection is not available yet.";
-            return;
-        }
-
-        // 3. Store membership details
-        const membership = memberships[0];
-
-        currentBusinessId = membership.business_id;
-        currentBusinessRole = membership.role;
-
-        // 4. Fetch business details ONCE
-        const { data: business, error: businessError } =
-            await localBizClient
-                .from("businesses")
-                .select(
-                    "id,business_name,slug,business_type,description,logo_url,banner_url,status"
-                )
-                .eq("id", currentBusinessId)
-                .maybeSingle();
+        // 5. Fetch the selected business details
+        const {
+            data: business,
+            error: businessError
+        } = await localBizClient
+            .from("businesses")
+            .select(
+                "id,business_name,slug,business_type,description,logo_url,banner_url,status"
+            )
+            .eq("id", currentBusinessId)
+            .maybeSingle();
 
         if (businessError) throw businessError;
 
@@ -3965,10 +4019,10 @@ async function loadDashboard() {
             throw new Error("Business details could not be found.");
         }
 
-        // 5. Store business details after the query succeeds
+        // 6. Store business details
         currentBusinessData = business;
 
-        // 6. Display business information
+        // 7. Display business information
         document.getElementById("businessName").textContent =
             business.business_name || "Not set";
 
@@ -3979,7 +4033,9 @@ async function loadDashboard() {
             business.business_type || "Not set";
 
         document.getElementById("businessRole").textContent =
-            membership.role || "Not set";
+            isPlatformAdmin === true
+                ? "Platform Admin"
+                : (membership.role || "Not set");
 
         document.getElementById("businessSlug").textContent =
             business.slug || "Not set";
@@ -3987,7 +4043,7 @@ async function loadDashboard() {
         document.getElementById("businessStatus").textContent =
             business.status || "Not set";
 
-        // 7. Display business logo
+        // 8. Display business logo
         const logo = document.getElementById("businessLogo");
 
         if (business.logo_url && validImageUrl(business.logo_url)) {
@@ -3998,44 +4054,46 @@ async function loadDashboard() {
             logo.removeAttribute("src");
         }
 
-        // 8. Show dashboard sections
+        // 9. Show dashboard sections
         businessCard.hidden = false;
         statusElement.hidden = true;
 
         categorySection.hidden = false;
         productSection.hidden = false;
 
-        // 9. Load appearance tools for owners and admins only
-        const canManageAppearance =
+        // 10. Determine management permissions
+        const canManageBusiness =
+            isPlatformAdmin === true ||
             ["owner", "admin"].includes(currentBusinessRole);
 
+        const canManageAppearance = canManageBusiness;
+        const canManageBranches = canManageBusiness;
+        const canManageOrders = canManageBusiness;
+
+        // Appearance
         appearanceSection.hidden = !canManageAppearance;
-        // Branch management is restricted to owners/admins.
-
-const canManageBranches =
-    ["owner", "admin"].includes(currentBusinessRole);
-        const canManageOrders =
-    ["owner", "admin"].includes(currentBusinessRole);
-
-ordersSection.hidden = !canManageOrders;
-ordersNavLink.hidden = !canManageOrders;
-
-if (canManageOrders) {
-    await loadOrders();
-}
-
-branchSection.hidden = !canManageBranches;
-branchNavLink.hidden = !canManageBranches;
-
-if (canManageBranches) {
-    await loadBranches();
-}
 
         if (canManageAppearance) {
             await loadStoreAppearance();
         }
 
-        // 10. Load categories and products
+        // Branch management
+        branchSection.hidden = !canManageBranches;
+        branchNavLink.hidden = !canManageBranches;
+
+        if (canManageBranches) {
+            await loadBranches();
+        }
+
+        // Order management
+        ordersSection.hidden = !canManageOrders;
+        ordersNavLink.hidden = !canManageOrders;
+
+        if (canManageOrders) {
+            await loadOrders();
+        }
+
+        // 11. Load categories and products
         await loadCategories();
         await loadProducts();
 
@@ -4049,23 +4107,7 @@ if (canManageBranches) {
         statusElement.classList.add("error");
     }
 }
-
-logoutButton.addEventListener("click", async () => {
-    logoutButton.disabled = true;
-    logoutButton.textContent = "Signing out...";
-
-    try {
-        const { error } = await localBizClient.auth.signOut();
-        if (error) throw error;
-        window.location.replace("./index.html");
-    } catch (error) {
-        statusElement.hidden = false;
-        statusElement.textContent = "Sign out failed: " + error.message;
-        statusElement.classList.add("error");
-        logoutButton.disabled = false;
-        logoutButton.textContent = "Sign Out";
-    }
-});
+);
 
 loadDashboard();
 
