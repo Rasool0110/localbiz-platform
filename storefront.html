@@ -20,6 +20,7 @@
 
     body {
       margin: 0;
+      overflow-x: hidden;
       font-family: Arial, sans-serif;
       background: var(--background);
       color: var(--text);
@@ -113,14 +114,16 @@
       color: var(--muted);
       margin: 0;
     }
-    /* Scrolling announcement banner */
+   /* Scrolling announcement banner */
 
 .announcement-bar {
   width: 100%;
+  max-width: 100%;
   overflow: hidden;
   background: var(--primary);
   color: #ffffff;
   padding: 12px 0;
+  box-sizing: border-box;
 }
 
 .announcement-bar[hidden] {
@@ -130,7 +133,9 @@
 .announcement-track {
   display: flex;
   width: max-content;
+  max-width: none;
   animation: announcementScroll 30s linear infinite;
+  will-change: transform;
 }
 
 .announcement-group {
@@ -143,7 +148,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 0 35px;
+  padding: 0 30px;
   white-space: nowrap;
   font-size: 14px;
   font-weight: 600;
@@ -155,10 +160,6 @@
   content: "📢";
 }
 
-.announcement-item:hover {
-  text-decoration: underline;
-}
-
 .announcement-bar:hover .announcement-track {
   animation-play-state: paused;
 }
@@ -167,19 +168,8 @@
   from {
     transform: translateX(0);
   }
-
   to {
     transform: translateX(-50%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .announcement-track {
-    animation: none;
-  }
-
-  .announcement-bar {
-    overflow-x: auto;
   }
 }
     main {
