@@ -40,6 +40,25 @@ button:disabled {
     background: #dc2626;
     color: white;
 }
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.storefront-button {
+    background: #2563eb;
+    color: #ffffff;
+    border: none;
+    padding: 10px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.storefront-button:hover {
+    background: #1d4ed8;
+}
 
 main {
     max-width: 1100px;
@@ -380,9 +399,20 @@ html {
 
 <header>
     <h2>LocalBiz</h2>
-    <button class="logout-button" id="logoutButton">Sign Out</button>
-</header>
 
+    <div class="header-actions">
+        <button
+            type="button"
+            class="storefront-button"
+            id="viewStorefrontButton">
+            View Storefront
+        </button>
+
+        <button class="logout-button" id="logoutButton">
+            Sign Out
+        </button>
+    </div>
+</header>
 <main>
 
     <div class="welcome">
@@ -903,7 +933,22 @@ let selectedProductIds = new Set();
 let currentProductImageUrl = null;
 
 // Dashboard elements
+const viewStorefrontButton = document.getElementById(
+    "viewStorefrontButton"
+);
 
+viewStorefrontButton.addEventListener("click", () => {
+    if (!currentBusinessData || !currentBusinessData.slug) {
+        alert("Storefront information is not available.");
+        return;
+    }
+
+    const storefrontUrl =
+        "./storefront.html?store=" +
+        encodeURIComponent(currentBusinessData.slug);
+
+    window.open(storefrontUrl, "_blank", "noopener");
+});
 const userEmail = document.getElementById("userEmail");
 const statusElement = document.getElementById("status");
 const businessCard = document.getElementById("businessCard");
