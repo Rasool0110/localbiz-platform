@@ -100,6 +100,10 @@
         .success {
             color: #15803d;
         }
+
+        .hidden {
+            display: none;
+        }
     </style>
 </head>
 
@@ -112,6 +116,7 @@
             <p>Business Management Platform</p>
         </div>
 
+        <!-- NORMAL LOGIN FORM -->
         <form id="loginForm">
 
             <label for="email">Email address</label>
@@ -136,9 +141,42 @@
                 Sign In
             </button>
 
-            <div id="message" role="status"></div>
+        </form>
+
+        <!-- INVITATION PASSWORD SETUP FORM -->
+        <form id="inviteForm" class="hidden">
+
+            <p style="text-align:center;color:#64748b;font-size:14px;">
+                Welcome to LocalBiz! Create a password for your business owner account.
+            </p>
+
+            <label for="newPassword">Create password</label>
+            <input
+                type="password"
+                id="newPassword"
+                placeholder="Enter your new password"
+                autocomplete="new-password"
+                minlength="8"
+                required
+            >
+
+            <label for="confirmPassword">Confirm password</label>
+            <input
+                type="password"
+                id="confirmPassword"
+                placeholder="Re-enter your password"
+                autocomplete="new-password"
+                minlength="8"
+                required
+            >
+
+            <button type="submit" id="inviteButton">
+                Set Password
+            </button>
 
         </form>
+
+        <div id="message" role="status"></div>
 
     </div>
 
@@ -149,17 +187,30 @@
         const localBizClient = window.localBizSupabase;
 
         const loginForm = document.getElementById("loginForm");
+        const inviteForm = document.getElementById("inviteForm");
+
         const loginButton = document.getElementById("loginButton");
+        const inviteButton = document.getElementById("inviteButton");
+
         const message = document.getElementById("message");
+
+        // Invitation mode is explicitly identified in the email redirect URL.
+        const params = new URLSearchParams(window.location.search);
+        const isInviteMode = params.get("mode") === "invite";
 
         function showMessage(text, type) {
             message.textContent = text;
             message.className = type;
         }
 
-        function setLoading(isLoading, buttonText) {
+        function setLoginLoading(isLoading, buttonText) {
             loginButton.disabled = isLoading;
             loginButton.textContent = buttonText;
+        }
+
+        function setInviteLoading(isLoading, buttonText) {
+            inviteButton.disabled = isLoading;
+            inviteButton.textContent = buttonText;
         }
 
         // Identify the user and redirect to the correct dashboard.
@@ -167,7 +218,7 @@
 
             showMessage("Checking account permissions...", "success");
 
-            // STEP 1: Check whether the user is a platform admin.
+            // STEP 1: Check Platform Admin permissions.
             const {
                 data: isPlatformAdmin,
                 error: platformError
@@ -181,6 +232,7 @@
             }
 
             if (isPlatformAdmin === true) {
+
                 showMessage(
                     "Platform admin verified. Opening dashboard...",
                     "success"
@@ -210,6 +262,7 @@
             }
 
             if (memberships && memberships.length > 0) {
+
                 showMessage(
                     "Business admin verified. Opening dashboard...",
                     "success"
@@ -222,9 +275,8 @@
             // STEP 3: No authorized dashboard access.
             await localBizClient.auth.signOut();
 
-            showMessage(
-                "Access denied. Your account does not have platform admin or business admin permissions.",
-                "error"
+            throw new Error(
+                "Access denied. Your account does not have platform admin or business admin permissions."
             );
         }
 
@@ -243,9 +295,11 @@
                 }
 
                 if (data.session && data.session.user) {
-                    setLoading(true, "Checking account...");
+
+                    setLoginLoading(true, "Checking account...");
 
                     await redirectUser(data.session.user.id);
+
                 }
 
             } catch (error) {
@@ -254,27 +308,123 @@
 
             } finally {
 
-                setLoading(false, "Sign In");
+                setLoginLoading(false, "Sign In");
 
             }
         }
 
-        // Handle login form submission.
+        // Process the invitation callback.
+        async function handleInvitation() {
+
+            loginForm.classList.add("hidden");
+            inviteForm.classList.remove("hidden");
+
+            try {
+
+                showMessage(
+                    "Verifying your invitation...",
+                    "success"
+                );
+
+                const {
+                    data,
+                    error
+                } = await localBizClient.auth.getSession();
+
+                if (error) {
+                    throw error;
+                }
+
+                if (!data.session || !data.session.user) {
+
+                    throw new Error(
+                        "Your invitation session could not be verified. The invitation may have expired or the link may already have been used. Please contact the Platform Admin for a new invitation."
+                    );
+
+                }
+
+                showMessage(
+                    "Invitation verified for " +
+                    data.session.user.email +
+                    ". Please create your password.",
+                    "success"
+                );
+
+            } catch (error) {
+
+                inviteForm.classList.add("hidden");
+
+                showMessage(error.message, "error");
+
+            }
+        }
+
+        // Save the password for an invited owner.
+        inviteForm.addEventListener("submit", async function(event) {
+
+            event.preventDefault();
+
+            setInviteLoading(true, "Saving password...");
+            showMessage("", "");
+
+            const newPassword = document.getElementById("newPassword").value;
+            const confirmPassword = document.getElementById("confirmPassword").value;
+
+            try {
+
+                if (newPassword !== confirmPassword) {
+                    throw new Error("Passwords do not match.");
+                }
+
+                if (newPassword.length < 8) {
+                    throw new Error("Password must contain at least 8 characters.");
+                }
+
+                const {
+                    data,
+                    error
+                } = await localBizClient.auth.updateUser({
+                    password: newPassword
+                });
+
+                if (error) {
+                    throw error;
+                }
+
+                if (!data.user) {
+                    throw new Error("Unable to update your password.");
+                }
+
+                showMessage(
+                    "Password created successfully. Opening your dashboard...",
+                    "success"
+                );
+
+                await redirectUser(data.user.id);
+
+            } catch (error) {
+
+                showMessage(
+                    "Unable to set password: " + error.message,
+                    "error"
+                );
+
+                setInviteLoading(false, "Set Password");
+
+            }
+
+        });
+
+        // Handle normal login.
         loginForm.addEventListener("submit", async function(event) {
 
             event.preventDefault();
 
-            setLoading(true, "Signing in...");
+            setLoginLoading(true, "Signing in...");
             showMessage("", "");
 
-            const email = document
-                .getElementById("email")
-                .value
-                .trim();
-
-            const password = document
-                .getElementById("password")
-                .value;
+            const email = document.getElementById("email").value.trim();
+            const password = document.getElementById("password").value;
 
             try {
 
@@ -303,13 +453,13 @@
                     "error"
                 );
 
-                setLoading(false, "Sign In");
+                setLoginLoading(false, "Sign In");
 
             }
 
         });
 
-        // Verify Supabase configuration and check existing session.
+        // Initialize the page.
         if (!localBizClient) {
 
             showMessage(
@@ -317,7 +467,12 @@
                 "error"
             );
 
-            setLoading(true, "Unavailable");
+            setLoginLoading(true, "Unavailable");
+            inviteForm.classList.add("hidden");
+
+        } else if (isInviteMode) {
+
+            handleInvitation();
 
         } else {
 
