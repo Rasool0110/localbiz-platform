@@ -693,11 +693,39 @@ html {
             </div>
 
             <div>
-                <label for="categoryImageUrl">Category Image URL (optional)</label>
-                <input id="categoryImageUrl" type="url"
-                       placeholder="https://example.com/image.jpg">
-            </div>
+    <label for="categoryImageFile">Upload Category Image (optional)</label>
+    <input
+        id="categoryImageFile"
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif"
+    >
+    <small>Supported formats: JPG, PNG, WEBP, GIF. Maximum 2 MB.</small>
+</div>
 
+<div>
+    <label for="categoryImageUrl">Category Image URL (optional)</label>
+    <input
+        id="categoryImageUrl"
+        type="url"
+        placeholder="https://example.com/image.jpg"
+    >
+
+    <label for="categoryImageFile">Or Upload Category Image</label>
+    <input
+        id="categoryImageFile"
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif"
+    >
+
+    <p class="muted">JPG, PNG, WEBP or GIF. Maximum 5 MB.</p>
+
+    <img
+        id="categoryImagePreview"
+        class="preview-image"
+        alt="Category image preview"
+        hidden
+    >
+</div>
             <div class="full-width">
                 <label for="categoryDescription">Description</label>
                 <textarea id="categoryDescription" rows="3"></textarea>
@@ -1012,6 +1040,8 @@ const branchesList = document.getElementById("branchesList");
 const categorySection = document.getElementById("categorySection");
 const categoryForm = document.getElementById("categoryForm");
 const categoryName = document.getElementById("categoryName");
+const categoryImageFile = document.getElementById("categoryImageFile");
+const categoryImagePreview = document.getElementById("categoryImagePreview");
     const downloadCategoryTemplate =
     document.getElementById("downloadCategoryTemplate");
 
@@ -1939,6 +1969,9 @@ function resetCategoryForm() {
     categoryFormTitle.textContent = "Add New Category";
     saveCategoryButton.textContent = "Add Category";
     cancelEditButton.hidden = true;
+    categoryImageFile.value = "";
+    categoryImagePreview.removeAttribute("src");
+    categoryImagePreview.hidden = true;
     showMessage(categoryMessage, "");
 }
 
@@ -2031,26 +2064,43 @@ filteredCategories.forEach(category => {
 
 function editCategory(category) {
     editingCategoryId = category.id;
+
     categoryName.value = category.category_name || "";
     categoryDescription.value = category.description || "";
     categoryImageUrl.value = category.image_url || "";
     categoryDisplayOrder.value = category.display_order ?? 0;
     categoryPublished.checked = category.is_published;
 
+    categoryImageFile.value = "";
+
+    if (category.image_url) {
+        categoryImagePreview.src = category.image_url;
+        categoryImagePreview.hidden = false;
+    } else {
+        categoryImagePreview.removeAttribute("src");
+        categoryImagePreview.hidden = true;
+    }
+
     categoryFormTitle.textContent = "Edit Category";
     saveCategoryButton.textContent = "Update Category";
     cancelEditButton.hidden = false;
 
-    categoryForm.scrollIntoView({ behavior: "smooth", block: "center" });
-}
-
+    categoryForm.scrollIntoView({
+        behavior: "smooth",
+        block: "center"
+    });
+}    // Save category (supports URL and file upload)
 categoryForm.addEventListener("submit", async event => {
     event.preventDefault();
+
+    const wasEditing = Boolean(editingCategoryId);
+    const categoryId = editingCategoryId;
 
     const name = categoryName.value.trim();
     const slug = generateSlug(name);
     const order = Number(categoryDisplayOrder.value);
     const imageUrl = categoryImageUrl.value.trim();
+    const imageFile = categoryImageFile.files[0];
 
     if (!name || !slug) {
         showMessage(categoryMessage, "Enter a valid category name.", "error");
@@ -2058,7 +2108,11 @@ categoryForm.addEventListener("submit", async event => {
     }
 
     if (!validOrder(order)) {
-        showMessage(categoryMessage, "Display order must be a non-negative whole number.", "error");
+        showMessage(
+            categoryMessage,
+            "Display order must be a non-negative whole number.",
+            "error"
+        );
         return;
     }
 
@@ -2067,29 +2121,60 @@ categoryForm.addEventListener("submit", async event => {
         return;
     }
 
-    const payload = {
-        category_name: name,
-        slug,
-        description: categoryDescription.value.trim() || null,
-        image_url: imageUrl || null,
-        display_order: order,
-        is_published: categoryPublished.checked
-    };
+    if (imageFile && imageFile.size > 5 * 1024 * 1024) {
+        showMessage(
+            categoryMessage,
+            "Image size must not exceed 5 MB.",
+            "error"
+        );
+        return;
+    }
 
     saveCategoryButton.disabled = true;
     saveCategoryButton.textContent = "Saving...";
 
     try {
-        if (editingCategoryId) {
+        // Preserve the existing image when editing if no replacement is supplied.
+        const existingCategory = wasEditing
+            ? allCategories.find(category => category.id === categoryId)
+            : null;
+
+        let finalImageUrl =
+            imageUrl || existingCategory?.image_url || null;
+
+        // A newly selected file takes priority over the URL field.
+        if (imageFile) {
+            saveCategoryButton.textContent = "Uploading image...";
+
+            finalImageUrl = await uploadBusinessImage(
+                imageFile,
+                "categories"
+            );
+        }
+
+        const payload = {
+            category_name: name,
+            slug,
+            description: categoryDescription.value.trim() || null,
+            image_url: finalImageUrl,
+            display_order: order,
+            is_published: categoryPublished.checked
+        };
+
+        saveCategoryButton.textContent = "Saving category...";
+
+        if (wasEditing) {
             const { data, error } = await localBizClient
                 .from("categories")
                 .update(payload)
-                .eq("id", editingCategoryId)
+                .eq("id", categoryId)
                 .eq("business_id", currentBusinessId)
                 .select("id");
 
             if (error) throw error;
-            if (!data?.length) throw new Error("Category was not updated.");
+            if (!data?.length) {
+                throw new Error("Category was not updated.");
+            }
         } else {
             const { error } = await localBizClient
                 .from("categories")
@@ -2103,19 +2188,24 @@ categoryForm.addEventListener("submit", async event => {
 
         resetCategoryForm();
         await loadCategories();
-        showMessage(categoryMessage, "Category saved successfully.", "success");
+
+        showMessage(
+            categoryMessage,
+            "Category saved successfully.",
+            "success"
+        );
 
     } catch (error) {
-        console.error(error);
+        console.error("Category save error:", error);
         showMessage(categoryMessage, error.message, "error");
+
     } finally {
         saveCategoryButton.disabled = false;
-        saveCategoryButton.textContent = editingCategoryId
+        saveCategoryButton.textContent = wasEditing
             ? "Update Category"
             : "Add Category";
     }
 });
-
 async function toggleCategory(category) {
     const { data, error } = await localBizClient
         .from("categories")
@@ -2271,18 +2361,33 @@ productImage.addEventListener("change", () => {
     showMessage(productMessage, "");
 });
 
-async function uploadProductImage(file) {
-    if (!file) return currentProductImageUrl;
+async function uploadBusinessImage(file, folder) {
+    if (!file) return null;
 
     const extension = file.name.split(".").pop().toLowerCase();
-    const allowedExtensions = ["jpg", "jpeg", "png", "webp", "gif"];
 
-    if (!allowedExtensions.includes(extension)) {
-        throw new Error("Unsupported image file extension.");
+    const allowedExtensions = ["jpg", "jpeg", "png", "webp", "gif"];
+    const allowedMimeTypes = [
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/gif"
+    ];
+
+    if (
+        !allowedExtensions.includes(extension) ||
+        !allowedMimeTypes.includes(file.type)
+    ) {
+        throw new Error("Unsupported image file. Use JPG, PNG, WEBP or GIF.");
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+        throw new Error("Image size must not exceed 5 MB.");
     }
 
     const filePath =
         currentBusinessId + "/" +
+        folder + "/" +
         crypto.randomUUID() + "." + extension;
 
     const { error } = await localBizClient.storage
@@ -2301,7 +2406,6 @@ async function uploadProductImage(file) {
 
     return data.publicUrl;
 }
-
 
 async function loadProducts() {
     productsList.textContent = "Loading products...";
@@ -2809,11 +2913,16 @@ productForm.addEventListener("submit", async event => {
 
     try {
         if (file) {
-            uploadedImageUrl = await uploadProductImage(file);
-        }
+    saveProductButton.textContent = "Uploading image...";
 
+    uploadedImageUrl = await uploadBusinessImage(
+        file,
+        "products"
+    );
+}
+
+saveProductButton.textContent = "Saving product...";
         const payload = {
-            business_id: currentBusinessId,
             category_id: categoryId,
             product_name: name,
             slug,
@@ -2847,10 +2956,9 @@ productForm.addEventListener("submit", async event => {
         } else {
             const { data, error } = await localBizClient
                 .from("products")
-                .insert({
-                    business_id: currentBusinessId,
-                    ...payload
-                })
+                .update(payload)
+.eq("id", productId)
+.eq("business_id", currentBusinessId)
                 .select("id");
 
             if (error) throw error;
@@ -3285,7 +3393,6 @@ if (
     description: description || null,
     sku: sku || null,
     product_image_url: imageUrl || null,
-    cost_price: costPrice,
     selling_price: sellingPrice,
     discount_percent: discountPercent,
     display_order: order,
