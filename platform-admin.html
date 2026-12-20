@@ -483,13 +483,14 @@ function renderBusinesses(){
  businessList.innerHTML=rows.map(b=>{
   const state=normalizeStatus(b.status),pillClass=state==="active"?"status-active":(state==="suspended"?"status-suspended":"");
   const storeUrl="./storefront.html?store="+encodeURIComponent(b.slug||"");
+  const dashboardUrl = "./admin.html?business_id=" + encodeURIComponent(b.id);
   const statusAction=state==="active"
    ?`<button type="button" class="suspend" data-action="suspend" data-id="${escapeHtml(b.id)}" ${busyBusinessIds.has(b.id)?"disabled":""}>Suspend</button>`
    :`<button type="button" class="activate" data-action="activate" data-id="${escapeHtml(b.id)}" ${busyBusinessIds.has(b.id)?"disabled":""}>Activate</button>`;
   return `<article class="business"><div><h3>${escapeHtml(b.business_name||"Unnamed business")}</h3>
   <div class="meta"><span>Type: ${escapeHtml(b.business_type||"Not set")}</span><span>Slug: ${escapeHtml(b.slug||"Not set")}</span><span>ID: ${escapeHtml(b.id)}</span></div>
   <p class="subtle">${escapeHtml(b.description||"")}</p><span class="status-pill ${pillClass}">${escapeHtml(state)}</span></div>
-  <div class="actions"><a class="open-store" href="${storeUrl}" target="_blank" rel="noopener">Open Storefront</a><a class="open-dashboard" href="./admin.html" target="_blank" rel="noopener">Business Dashboard</a>${statusAction}</div></article>`
+  <div class="actions"><a class="open-store" href="${storeUrl}" target="_blank" rel="noopener">Open Storefront</a><a class="open-dashboard" href="${dashboardUrl}" target="_blank" rel="noopener">Business Dashboard</a>${statusAction}</div></article>`
  }).join("")
 }
 async function loadBusinesses(){
