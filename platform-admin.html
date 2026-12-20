@@ -25,6 +25,86 @@ main{max-width:1200px;margin:30px auto;padding:0 20px}.welcome{margin-bottom:22p
 .actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.actions button,.actions a{display:inline-block;text-decoration:none;border:0;border-radius:7px;padding:9px 12px;font-size:13px;font-weight:600}
 .open-store{background:#eff6ff;color:#1d4ed8}.open-dashboard{background:#e2e8f0;color:#1e293b}.suspend{background:#fee2e2;color:#991b1b}.activate{background:#dcfce7;color:#166534}
 .empty{padding:25px;text-align:center;color:var(--muted);border:1px dashed #cbd5e1;border-radius:9px}.note{font-size:13px;line-height:1.5;color:var(--muted)}
+.primary-button {
+    border: 0;
+    border-radius: 8px;
+    background: var(--blue);
+    color: white;
+    padding: 12px 18px;
+    font-weight: 600;
+}
+
+.secondary-button {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: white;
+    color: var(--ink);
+    padding: 12px 18px;
+    font-weight: 600;
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 15px;
+    margin-top: 18px;
+}
+
+.form-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.form-field.full {
+    grid-column: 1 / -1;
+}
+
+.form-field label {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.form-field input,
+.form-field textarea,
+.form-field select {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font: inherit;
+}
+
+.form-field textarea {
+    min-height: 85px;
+    resize: vertical;
+}
+
+.form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+#onboardMessage {
+    margin-top: 15px;
+    padding: 12px;
+    border-radius: 8px;
+    background: #f8fafc;
+    font-size: 14px;
+}
+
+@media(max-width:600px) {
+    .form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .form-field.full {
+        grid-column: auto;
+    }
+}
+
 @media(max-width:700px){header{padding:14px 17px}main{margin:20px auto}.stats{grid-template-columns:1fr}.business{grid-template-columns:1fr}.actions{justify-content:flex-start}.panel{padding:16px}}
 </style>
 </head>
@@ -34,6 +114,164 @@ main{max-width:1200px;margin:30px auto;padding:0 20px}.welcome{margin-bottom:22p
 <section class="welcome"><h1>Platform Admin</h1><p class="muted" id="accountLabel">Checking your platform access...</p></section>
 <div id="status" role="status">Verifying platform administrator access...</div>
 <section id="dashboard" hidden>
+ 
+<section class="panel" id="onboardPanel">
+    <h2>Add New Business</h2>
+    <p class="muted">
+        Create a business and invite its owner to join LocalBiz.
+        The business will become active after successful onboarding.
+    </p>
+
+    <form id="onboardForm">
+
+        <div class="form-grid">
+
+            <div class="form-field">
+                <label for="newBusinessName">Business Name *</label>
+                <input
+                    id="newBusinessName"
+                    type="text"
+                    maxlength="150"
+                    placeholder="e.g. Green Leaf Restaurant"
+                    required
+                >
+            </div>
+
+            <div class="form-field">
+                <label for="newBusinessSlug">Store URL Slug</label>
+                <input
+                    id="newBusinessSlug"
+                    type="text"
+                    maxlength="80"
+                    placeholder="green-leaf-restaurant"
+                >
+            </div>
+
+            <div class="form-field">
+                <label for="ownerName">Business Owner Name</label>
+                <input
+                    id="ownerName"
+                    type="text"
+                    maxlength="150"
+                    placeholder="Owner's full name"
+                >
+            </div>
+
+            <div class="form-field">
+                <label for="ownerEmail">Owner Email Address *</label>
+                <input
+                    id="ownerEmail"
+                    type="email"
+                    maxlength="254"
+                    placeholder="owner@example.com"
+                    required
+                >
+            </div>
+
+            <div class="form-field">
+                <label for="newBusinessType">Business Type</label>
+                <input
+                    id="newBusinessType"
+                    type="text"
+                    maxlength="100"
+                    placeholder="Restaurant, Bakery, Clothing..."
+                >
+            </div>
+
+            <div class="form-field">
+                <label for="businessContact">Contact Number</label>
+                <input
+                    id="businessContact"
+                    type="tel"
+                    maxlength="30"
+                    placeholder="Business contact number"
+                >
+            </div>
+
+            <div class="form-field">
+                <label for="businessWhatsapp">WhatsApp Number</label>
+                <input
+                    id="businessWhatsapp"
+                    type="tel"
+                    maxlength="30"
+                    placeholder="WhatsApp number"
+                >
+            </div>
+
+            <div class="form-field">
+                <label for="businessEmail">Business Email</label>
+                <input
+                    id="businessEmail"
+                    type="email"
+                    maxlength="254"
+                    placeholder="Business email"
+                >
+            </div>
+
+            <div class="form-field full">
+                <label for="businessDescription">Business Description</label>
+                <textarea
+                    id="businessDescription"
+                    maxlength="2000"
+                    placeholder="Brief description of the business"
+                ></textarea>
+            </div>
+
+            <div class="form-field full">
+                <label for="businessAddress">Address</label>
+                <input
+                    id="businessAddress"
+                    type="text"
+                    maxlength="500"
+                    placeholder="Business address"
+                >
+            </div>
+
+            <div class="form-field">
+                <label for="businessCity">City</label>
+                <input id="businessCity" type="text" maxlength="100">
+            </div>
+
+            <div class="form-field">
+                <label for="businessState">State</label>
+                <input id="businessState" type="text" maxlength="100">
+            </div>
+
+            <div class="form-field">
+                <label for="businessCountry">Country</label>
+                <input
+                    id="businessCountry"
+                    type="text"
+                    maxlength="100"
+                    value="India"
+                >
+            </div>
+
+        </div>
+
+        <div class="form-actions">
+            <button
+                type="submit"
+                class="primary-button"
+                id="createBusinessButton"
+            >
+                Create Business & Send Invitation
+            </button>
+
+            <button
+                type="reset"
+                class="secondary-button"
+                id="resetBusinessButton"
+            >
+                Clear Form
+            </button>
+        </div>
+
+        <div id="onboardMessage" role="status" hidden></div>
+
+    </form>
+</section>
+
 <div class="stats">
 <div class="stat"><small>Total businesses</small><strong id="totalCount">0</strong></div>
 <div class="stat"><small>Active businesses</small><strong id="activeCount">0</strong></div>
@@ -61,6 +299,171 @@ const statusBox=document.getElementById("status"),dashboard=document.getElementB
 const businessList=document.getElementById("businessList"),messageBox=document.getElementById("message"),searchInput=document.getElementById("searchInput");
 const statusFilter=document.getElementById("statusFilter"),refreshButton=document.getElementById("refreshButton"),logoutButton=document.getElementById("logoutButton");
 let businesses=[],busyBusinessIds=new Set();
+ 
+const onboardForm = document.getElementById("onboardForm");
+const onboardMessage = document.getElementById("onboardMessage");
+const createBusinessButton = document.getElementById("createBusinessButton");
+
+const newBusinessName = document.getElementById("newBusinessName");
+const newBusinessSlug = document.getElementById("newBusinessSlug");
+
+let slugManuallyEdited = false;
+
+function showOnboardMessage(text, type = "success") {
+    onboardMessage.hidden = false;
+    onboardMessage.textContent = text;
+    onboardMessage.className = type;
+}
+
+function generateBusinessSlug(name) {
+    return name
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 80);
+}
+
+// Automatically generate the slug from the business name.
+// Allow the Platform Admin to edit it manually.
+newBusinessName.addEventListener("input", () => {
+    if (!slugManuallyEdited) {
+        newBusinessSlug.value = generateBusinessSlug(
+            newBusinessName.value
+        );
+    }
+});
+
+newBusinessSlug.addEventListener("input", () => {
+    slugManuallyEdited = newBusinessSlug.value.trim().length > 0;
+});
+
+onboardForm.addEventListener("reset", () => {
+    slugManuallyEdited = false;
+
+    onboardMessage.hidden = true;
+    onboardMessage.textContent = "";
+    onboardMessage.className = "";
+});
+
+// Submit a new business to the secure Edge Function.
+onboardForm.addEventListener("submit", async (event) => {
+
+    event.preventDefault();
+
+    createBusinessButton.disabled = true;
+    createBusinessButton.textContent = "Creating business...";
+
+    showOnboardMessage(
+        "Creating business and sending owner invitation...",
+        "success"
+    );
+
+    const payload = {
+        business_name: newBusinessName.value.trim(),
+        slug: newBusinessSlug.value.trim(),
+        owner_name: document.getElementById("ownerName").value.trim(),
+        owner_email: document.getElementById("ownerEmail").value.trim(),
+
+        business_type: document.getElementById("newBusinessType").value.trim(),
+        description: document.getElementById("businessDescription").value.trim(),
+
+        contact_number: document.getElementById("businessContact").value.trim(),
+        whatsapp_number: document.getElementById("businessWhatsapp").value.trim(),
+
+        email: document.getElementById("businessEmail").value.trim(),
+        address: document.getElementById("businessAddress").value.trim(),
+
+        city: document.getElementById("businessCity").value.trim(),
+        state: document.getElementById("businessState").value.trim(),
+        country: document.getElementById("businessCountry").value.trim()
+    };
+
+    try {
+
+        // Ensure the current Platform Admin session is still valid.
+        const {
+            data: sessionData,
+            error: sessionError
+        } = await client.auth.getSession();
+
+        if (sessionError) throw sessionError;
+
+        if (!sessionData.session) {
+            throw new Error("Your session has expired. Please sign in again.");
+        }
+
+        // Supabase automatically sends the current user's access token.
+        const {
+            data,
+            error
+        } = await client.functions.invoke("onboard-business", {
+            body: payload
+        });
+
+        if (error) {
+
+            let errorMessage = error.message || "Business onboarding failed.";
+
+            // Read the detailed error returned by the Edge Function.
+            try {
+                if (error.context) {
+                    const responseBody = await error.context.json();
+
+                    errorMessage =
+                        responseBody.error ||
+                        responseBody.message ||
+                        errorMessage;
+                }
+            } catch (ignored) {
+                // Retain the original SDK error message.
+            }
+
+            throw new Error(errorMessage);
+        }
+
+        if (!data || data.success !== true) {
+            throw new Error(
+                data?.error || "The onboarding function did not confirm success."
+            );
+        }
+
+        const successMessage =
+    "Business created successfully! Invitation sent to " +
+    data.owner.email +
+    ". Business: " +
+    data.business.name +
+    " | Store slug: " +
+    data.business.slug;
+
+// Refresh the business list and statistics.
+await loadBusinesses();
+
+// Reset the form.
+onboardForm.reset();
+
+// Show success after resetting the form.
+showOnboardMessage(successMessage, "success");
+
+    } catch (error) {
+
+        console.error("Business onboarding error:", error);
+
+        showOnboardMessage(
+            error.message || "Unable to complete business onboarding.",
+            "error"
+        );
+
+    } finally {
+
+        createBusinessButton.disabled = false;
+        createBusinessButton.textContent =
+            "Create Business & Send Invitation";
+
+    }
+
+});
+
 function setStatus(message,isError=false){statusBox.hidden=false;statusBox.textContent=message;statusBox.classList.toggle("error",isError)}
 function showMessage(message,type="success"){messageBox.hidden=false;messageBox.textContent=message;messageBox.className=type}
 function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]))}
