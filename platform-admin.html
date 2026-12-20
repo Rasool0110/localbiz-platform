@@ -98,18 +98,55 @@ async function loadBusinesses(){
   console.error("Business list error:",error);businessList.innerHTML='<div class="empty">Unable to load businesses. Check the platform administrator read policy.</div>';showMessage(error.message||"Unable to load businesses.","error")
  }finally{refreshButton.disabled=false}
 }
-async function changeBusinessStatus(id,nextStatus){
- const business=businesses.find(b=>b.id===id);if(!business)return;
- const label=business.business_name||"this business",action=nextStatus==="suspended"?"suspend":"activate";
- if(!window.confirm(`Are you sure you want to ${action} ${label}?`))return;
- busyBusinessIds.add(id);renderBusinesses();
- try{
-  const {data,error}=await client.from("businesses").update({status:nextStatus}).eq("id",id).select("id,business_name,slug,business_type,description,status").single();
-  if(error)throw error;businesses=businesses.map(item=>item.id===id?data:item);renderBusinesses();
-  showMessage(`${label} has been ${nextStatus==="active"?"activated":"suspended"}.`,"success")
- }catch(error){console.error("Business status update error:",error);showMessage(error.message||"Could not update status. Check the platform administrator update policy and status constraint.","error")}
- finally{busyBusinessIds.delete(id);renderBusinesses()}
+
+async function changeBusinessStatus(id, nextStatus) {
+    const business = businesses.find(b => b.id === id);
+    if (!business) return;
+
+    const label = business.business_name || "this business";
+    const action = nextStatus === "suspended" ? "suspend" : "activate";
+
+    if (!window.confirm(`Are you sure you want to ${action} ${label}?`)) {
+        return;
+    }
+
+    busyBusinessIds.add(id);
+    renderBusinesses();
+
+    try {
+        // Call the secure database function instead of directly updating status.
+        const { error } = await client.rpc(
+            "platform_admin_set_business_status",
+            {
+                p_business_id: id,
+                p_status: nextStatus
+            }
+        );
+
+        if (error) throw error;
+
+        // Reload the business list to get the latest database values.
+        await loadBusinesses();
+
+        showMessage(
+            `${label} has been ${nextStatus === "active" ? "activated" : "suspended"}.`,
+            "success"
+        );
+
+    } catch (error) {
+        console.error("Business status update error:", error);
+
+        showMessage(
+            error.message || "Could not update business status.",
+            "error"
+        );
+
+    } finally {
+        busyBusinessIds.delete(id);
+        renderBusinesses();
+    }
 }
+
 businessList.addEventListener("click",event=>{const button=event.target.closest("button[data-action]");if(!button)return;changeBusinessStatus(button.dataset.id,button.dataset.action==="suspend"?"suspended":"active")});
 searchInput.addEventListener("input",renderBusinesses);statusFilter.addEventListener("change",renderBusinesses);refreshButton.addEventListener("click",loadBusinesses);
 logoutButton.addEventListener("click",async()=>{
