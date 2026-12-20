@@ -953,6 +953,28 @@ const userEmail = document.getElementById("userEmail");
 const statusElement = document.getElementById("status");
 const businessCard = document.getElementById("businessCard");
 const logoutButton = document.getElementById("logoutButton");
+logoutButton.addEventListener("click", async () => {
+    try {
+        logoutButton.disabled = true;
+        logoutButton.textContent = "Signing Out...";
+
+        const { error } = await localBizClient.auth.signOut();
+
+        if (error) {
+            throw error;
+        }
+
+        window.location.replace("./index.html");
+
+    } catch (error) {
+        console.error("Sign out error:", error);
+
+        logoutButton.disabled = false;
+        logoutButton.textContent = "Sign Out";
+
+        alert("Unable to sign out. Please try again.");
+    }
+});
 // Branch elements
 
 const branchSection = document.getElementById("branchSection");
