@@ -437,22 +437,36 @@
 }
 
 .promotional-videos[hidden] {
-  display: none;
+  display: none !important;
 }
 
 .video-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(260px, 32%);
+  gap: 16px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 2px 14px;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
 }
 
 .video-card {
+  min-width: 0;
   background: white;
   border: 1px solid #e5e7eb;
   border-radius: 13px;
   overflow: hidden;
+  scroll-snap-align: start;
 }
 
+@media (max-width: 600px) {
+  .video-grid {
+    grid-auto-columns: 85%;
+  }
+}
 .video-player {
   display: block;
   width: 100%;
