@@ -114,16 +114,20 @@
       color: var(--muted);
       margin: 0;
     }
-   /* Scrolling announcement banner */
+   /* Announcement ribbon */
 
 .announcement-bar {
+  display: block;
+  position: relative;
   width: 100%;
   max-width: 100%;
+  margin: 0;
+  padding: 12px 0;
   overflow: hidden;
+  contain: paint;
+  box-sizing: border-box;
   background: var(--primary);
   color: #ffffff;
-  padding: 12px 0;
-  box-sizing: border-box;
 }
 
 .announcement-bar[hidden] {
@@ -133,7 +137,6 @@
 .announcement-track {
   display: flex;
   width: max-content;
-  max-width: none;
   animation: announcementScroll 30s linear infinite;
   will-change: transform;
 }
@@ -152,7 +155,7 @@
   white-space: nowrap;
   font-size: 14px;
   font-weight: 600;
-  color: #ffffff;
+  color: white;
   text-decoration: none;
 }
 
