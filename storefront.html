@@ -430,7 +430,58 @@
       opacity: 0.5;
       cursor: not-allowed;
     }
+    /* Promotional video gallery */
 
+.promotional-videos {
+  margin: 25px 0 35px;
+}
+
+.promotional-videos[hidden] {
+  display: none;
+}
+
+.video-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.video-card {
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-radius: 13px;
+  overflow: hidden;
+}
+
+.video-player {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #0f172a;
+  object-fit: contain;
+}
+
+.video-info {
+  padding: 12px 14px;
+}
+
+.video-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+@media (max-width: 850px) {
+  .video-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .video-grid {
+    grid-template-columns: 1fr;
+  }
+}
     @media (max-width: 850px) {
       .product-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -510,6 +561,19 @@
 </section>
 
 <main>
+
+  <!-- Promotional Videos -->
+
+  <section id="promotionalVideoSection"
+           class="promotional-videos"
+           hidden>
+
+    <h2 class="section-title">Promotional Videos</h2>
+
+    <div id="promotionalVideoGrid" class="video-grid"></div>
+
+  </section>
+
   <h2 class="section-title">Browse Categories</h2>
   <div id="categoryList" class="category-list"></div>
 
@@ -609,6 +673,11 @@ const categoryList = document.getElementById("categoryList");
 const productGrid = document.getElementById("productGrid");
 const statusMessage = document.getElementById("statusMessage");
 const productSearch = document.getElementById("productSearch");
+const promotionalVideoSection =
+  document.getElementById("promotionalVideoSection");
+
+const promotionalVideoGrid =
+  document.getElementById("promotionalVideoGrid");
 
 const openCartButton = document.getElementById("openCartButton");
 const closeCartButton = document.getElementById("closeCartButton");
@@ -802,7 +871,96 @@ async function loadSettings() {
     showPrices = data.show_prices !== false;
   }
 }
+async function loadStoreVideos() {
 
+  promotionalVideoGrid.replaceChildren();
+  promotionalVideoSection.hidden = true;
+
+  try {
+
+    const { data, error } = await localBizClient
+      .from("store_media")
+      .select(`
+        id,
+        storage_path,
+        file_name,
+        title,
+        duration_seconds,
+        is_active
+      `)
+      .eq("business_id", currentBusiness.id)
+      .eq("media_type", "video")
+      .eq("is_active", true)
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+
+    if (!data || data.length === 0) {
+      return;
+    }
+
+    data.forEach(item => {
+
+      if (!item.storage_path) return;
+
+      const { data: urlData } = localBizClient
+        .storage
+        .from("store-media")
+        .getPublicUrl(item.storage_path);
+
+      const videoUrl = urlData?.publicUrl;
+
+      if (!videoUrl) return;
+
+      const card = document.createElement("article");
+      card.className = "video-card";
+
+      const video = document.createElement("video");
+
+      video.className = "video-player";
+      video.controls = true;
+      video.preload = "metadata";
+      video.playsInline = true;
+
+      const source = document.createElement("source");
+
+      source.src = videoUrl;
+      source.type = "video/mp4";
+
+      video.appendChild(source);
+
+      const info = document.createElement("div");
+      info.className = "video-info";
+
+      const title = document.createElement("h3");
+      title.className = "video-title";
+
+      title.textContent =
+        item.title ||
+        item.file_name ||
+        "Promotional Video";
+
+      info.appendChild(title);
+
+      card.appendChild(video);
+      card.appendChild(info);
+
+      promotionalVideoGrid.appendChild(card);
+
+    });
+
+    promotionalVideoSection.hidden =
+      promotionalVideoGrid.children.length === 0;
+
+  } catch (error) {
+
+    console.error("Unable to load promotional videos:", error);
+
+    // Video failure should not prevent products from loading.
+    promotionalVideoSection.hidden = true;
+
+  }
+}
 async function loadCategories() {
   const { data, error } = await localBizClient
     .from("categories")
@@ -1244,6 +1402,7 @@ async function initializeStorefront() {
 
     await loadBusiness();
     await loadSettings();
+    await loadStoreVideos();
     await loadCategories();
     await loadProducts();
 
