@@ -668,6 +668,24 @@ html {
         </div>
 
         <div class="full-width">
+            <label><input type="checkbox" id="showPricesSetting"> Show prices to customers</label>
+        </div>
+
+        <div class="full-width">
+            <label><input type="checkbox" id="showStockSetting"> Show available stock to customers</label>
+        </div>
+
+        <div class="full-width">
+            <label><input type="checkbox" id="enableOrdersSetting"> Accept online orders</label>
+        </div>
+
+        <div class="full-width">
+            <label for="deliveryInfoSetting">Delivery Information</label>
+            <textarea id="deliveryInfoSetting" rows="2" maxlength="500"
+                placeholder="Example: Free delivery within 5 km"></textarea>
+        </div>
+
+        <div class="full-width">
             <button type="submit" class="primary-button"
                 id="saveAppearanceButton">Save Appearance Settings</button>
         </div>
@@ -4038,7 +4056,7 @@ async function deleteAnnouncement(item) {
 async function loadAppearanceSettings() {
     const { data, error } = await localBizClient
         .from("site_settings")
-        .select("theme_color,secondary_color,hero_title,hero_subtitle")
+        .select("theme_color,secondary_color,hero_title,hero_subtitle,show_prices,show_stock,enable_orders,delivery_information")
         .eq("business_id", currentBusinessId)
         .maybeSingle();
 
@@ -4050,6 +4068,12 @@ async function loadAppearanceSettings() {
         heroTitle.value = data.hero_title || "";
         heroSubtitle.value = data.hero_subtitle || "";
     }
+
+    // New businesses start with prices shown, stock hidden, orders on.
+    document.getElementById("showPricesSetting").checked = data?.show_prices ?? true;
+    document.getElementById("showStockSetting").checked = data?.show_stock ?? false;
+    document.getElementById("enableOrdersSetting").checked = data?.enable_orders ?? true;
+    document.getElementById("deliveryInfoSetting").value = data?.delivery_information || "";
 
     if (currentBusinessData.logo_url) {
         storeLogoPreview.src = currentBusinessData.logo_url;
@@ -4073,7 +4097,12 @@ appearanceSettingsForm.addEventListener("submit", async event => {
             theme_color: primaryColor.value,
             secondary_color: secondaryColor.value,
             hero_title: heroTitle.value.trim() || null,
-            hero_subtitle: heroSubtitle.value.trim() || null
+            hero_subtitle: heroSubtitle.value.trim() || null,
+            show_prices: document.getElementById("showPricesSetting").checked,
+            show_stock: document.getElementById("showStockSetting").checked,
+            enable_orders: document.getElementById("enableOrdersSetting").checked,
+            delivery_information:
+                document.getElementById("deliveryInfoSetting").value.trim() || null
         };
 
         const { data, error } = await localBizClient
