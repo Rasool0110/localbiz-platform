@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -442,6 +441,26 @@
       min-width: 27px;
       text-align: center;
       font-size: 13px;
+    }
+
+    .quantity-input {
+      width: 56px;
+      height: 32px;
+      border: 0;
+      text-align: center;
+      font: inherit;
+      font-size: 16px;
+      -moz-appearance: textfield;
+    }
+
+    .quantity-input::-webkit-inner-spin-button { -webkit-appearance: none; }
+
+    .product-quantity { margin-bottom: 8px; align-self: flex-start; }
+
+    .product-stock {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 4px 0 8px;
     }
 
     .remove-item {
@@ -1226,13 +1245,97 @@ async function loadProducts() {
     }
   });
 
+  await loadStock();
+
+  // Reduce saved cart quantities that are now above the stock.
+  Object.keys(cart).forEach(productId => {
+    const max = getMaxQuantity(productId);
+    if (max < 1) delete cart[productId];
+    else cart[productId] = Math.min(cart[productId], max);
+  });
+
   saveCart();
 
   renderProducts();
   renderCart();
 }
 
-function addToCart(productId) {
+// Available stock per product. Empty when the shop hides stock.
+let stockByProduct = new Map();
+
+async function loadStock() {
+  const { data, error } = await localBizClient.rpc("get_storefront_stock", {
+    p_business_slug: currentBusiness.slug
+  });
+
+  if (error) {
+    console.warn("Unable to load stock:", error);
+    return;
+  }
+
+  stockByProduct = new Map(
+    (data || []).map(row => [String(row.product_id), row.available])
+  );
+}
+
+function getMaxQuantity(productId) {
+  const available = stockByProduct.get(String(productId));
+  return available === undefined ? 9999 : available;
+}
+
+function createQuantityControl(label, value, max, onStep, onType) {
+  const control = document.createElement("div");
+  control.className = "quantity-control";
+
+  const decrease = document.createElement("button");
+  decrease.type = "button";
+  decrease.textContent = "−";
+  decrease.setAttribute("aria-label", "Decrease quantity of " + label);
+
+  const input = document.createElement("input");
+  input.type = "number";
+  input.className = "quantity-input";
+  input.min = "1";
+  input.max = String(max);
+  input.step = "1";
+  input.inputMode = "numeric";
+  input.value = value;
+  input.setAttribute("aria-label", "Quantity of " + label);
+
+  const increase = document.createElement("button");
+  increase.type = "button";
+  increase.textContent = "+";
+  increase.setAttribute("aria-label", "Increase quantity of " + label);
+
+  decrease.addEventListener("click", () => onStep(-1, input));
+  increase.addEventListener("click", () => onStep(1, input));
+  input.addEventListener("change", () => onType(input));
+
+  control.append(decrease, input, increase);
+  return control;
+}
+
+// Keeps a typed number whole and between 1 and the maximum.
+function limitQuantity(value, max) {
+  const number = Math.floor(Number(value)) || 1;
+  return Math.min(Math.max(number, 1), Math.max(max, 1));
+}
+
+function setCartQuantity(productId, quantity) {
+  const key = String(productId);
+  const max = getMaxQuantity(key);
+
+  if (max < 1 || quantity < 1) {
+    delete cart[key];
+  } else {
+    cart[key] = limitQuantity(quantity, max);
+  }
+
+  saveCart();
+  renderCart();
+}
+
+function addToCart(productId, quantity = 1) {
   const product = allProducts.find(
     item => String(item.id) === String(productId)
   );
@@ -1248,10 +1351,7 @@ function addToCart(productId) {
 
   const key = String(product.id);
 
-  cart[key] = (cart[key] || 0) + 1;
-
-  saveCart();
-  renderCart();
+  setCartQuantity(key, (cart[key] || 0) + quantity);
 }
 
 function changeCartQuantity(productId, change) {
@@ -1259,16 +1359,7 @@ function changeCartQuantity(productId, change) {
 
   if (!cart[key]) return;
 
-  const newQuantity = cart[key] + change;
-
-  if (newQuantity <= 0) {
-    delete cart[key];
-  } else {
-    cart[key] = newQuantity;
-  }
-
-  saveCart();
-  renderCart();
+  setCartQuantity(key, cart[key] + change);
 }
 
 function removeFromCart(productId) {
@@ -1384,40 +1475,16 @@ function renderCart() {
     const actions = document.createElement("div");
     actions.className = "cart-item-actions";
 
-    const quantityControl = document.createElement("div");
-    quantityControl.className = "quantity-control";
-
-    const decrease = document.createElement("button");
-    decrease.type = "button";
-    decrease.textContent = "−";
-    decrease.setAttribute(
-      "aria-label",
-      "Decrease quantity of " + product.product_name
+    const quantityControl = createQuantityControl(
+      product.product_name,
+      quantity,
+      getMaxQuantity(productId),
+      change => changeCartQuantity(productId, change),
+      input => setCartQuantity(
+        productId,
+        limitQuantity(input.value, getMaxQuantity(productId))
+      )
     );
-
-    decrease.addEventListener("click", () => {
-      changeCartQuantity(productId, -1);
-    });
-
-    const quantityValue = document.createElement("span");
-    quantityValue.className = "quantity-value";
-    quantityValue.textContent = quantity;
-
-    const increase = document.createElement("button");
-    increase.type = "button";
-    increase.textContent = "+";
-    increase.setAttribute(
-      "aria-label",
-      "Increase quantity of " + product.product_name
-    );
-
-    increase.addEventListener("click", () => {
-      changeCartQuantity(productId, 1);
-    });
-
-    quantityControl.appendChild(decrease);
-    quantityControl.appendChild(quantityValue);
-    quantityControl.appendChild(increase);
 
     const remove = document.createElement("button");
     remove.type = "button";
@@ -1533,23 +1600,50 @@ function renderProducts() {
       info.appendChild(price);
     }
 
+    const max = getMaxQuantity(product.id);
+
+    if (stockByProduct.has(String(product.id))) {
+      const stock = document.createElement("div");
+      stock.className = "product-stock";
+      stock.textContent = max > 0 ? "Available: " + max : "Out of stock";
+      info.appendChild(stock);
+    }
+
+    const picker = createQuantityControl(
+      product.product_name,
+      1,
+      max,
+      (change, input) => {
+        input.value = limitQuantity(Number(input.value) + change, max);
+      },
+      input => {
+        input.value = limitQuantity(input.value, max);
+      }
+    );
+    picker.classList.add("product-quantity");
+
     const addButton = document.createElement("button");
     addButton.type = "button";
     addButton.className = "add-cart-button";
     addButton.textContent = "Add to Cart";
 
-    addButton.disabled = priceValue === null;
+    addButton.disabled = priceValue === null || max < 1;
 
     addButton.addEventListener("click", () => {
-      addToCart(product.id);
+      const quantity = limitQuantity(picker.querySelector("input").value, max);
+      const inCart = cart[String(product.id)] || 0;
 
-      addButton.textContent = "Added ✓";
+      addToCart(product.id, quantity);
+
+      addButton.textContent =
+        inCart + quantity > max ? "Only " + max + " available" : "Added ✓";
 
       setTimeout(() => {
         addButton.textContent = "Add to Cart";
-      }, 1000);
+      }, 1500);
     });
 
+    if (max > 0) info.appendChild(picker);
     info.appendChild(addButton);
 
     card.appendChild(image);
