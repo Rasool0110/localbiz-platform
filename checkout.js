@@ -1,0 +1,131 @@
+// LocalBiz - customer checkout.
+// Load this after the main script in storefront.html.
+(function () {
+    const openButton = document.createElement("button");
+    openButton.type = "button";
+    openButton.id = "checkoutButton";
+    openButton.textContent = "Place Order";
+    openButton.hidden = true;
+    continueShoppingButton.before(openButton);
+
+    const style = document.createElement("style");
+    style.textContent = `
+        #checkoutButton, #checkoutForm button {
+            width: 100%; padding: 12px; margin-bottom: 8px; border: 0;
+            border-radius: 8px; background: #2563eb; color: #fff;
+            font: inherit; font-weight: 600; cursor: pointer;
+        }
+        #checkoutButton[hidden] { display: none; }
+        #checkoutForm button:disabled { opacity: .6; }
+        #checkoutForm button.secondary { background: #e2e8f0; color: #0f172a; }
+        #checkoutDialog {
+            width: min(440px, 92vw); max-height: 90vh; overflow-y: auto;
+            border: 0; border-radius: 12px; padding: 20px;
+        }
+        #checkoutForm input, #checkoutForm textarea {
+            display: block; width: 100%; box-sizing: border-box;
+            margin: 4px 0 12px; padding: 10px; font: inherit; font-size: 16px;
+            border: 1px solid #cbd5e1; border-radius: 8px;
+        }
+        #checkoutMessage { color: #dc2626; }`;
+    document.head.appendChild(style);
+
+    const dialog = document.createElement("dialog");
+    dialog.id = "checkoutDialog";
+    dialog.innerHTML = `
+        <form id="checkoutForm">
+            <h2>Your details</h2>
+            <p>Payment: cash on delivery</p>
+            <p id="checkoutDelivery"></p>
+            <label>Name<input name="name" required maxlength="100" autocomplete="name"></label>
+            <label>Phone<input name="phone" type="tel" required maxlength="20"
+                pattern="[0-9+ ()\\-]{7,20}" autocomplete="tel"></label>
+            <label>Delivery address<textarea name="address" required maxlength="500"
+                rows="3" autocomplete="street-address"></textarea></label>
+            <label>Email (optional)<input name="email" type="email" maxlength="254" autocomplete="email"></label>
+            <label>Notes (optional)<textarea name="notes" maxlength="500" rows="2"></textarea></label>
+            <p id="checkoutMessage" role="alert"></p>
+            <button type="submit">Confirm Order</button>
+            <button type="button" class="secondary">Back</button>
+        </form>`;
+    document.body.appendChild(dialog);
+
+    const form = dialog.querySelector("form");
+    const submit = form.querySelector("[type=submit]");
+    const message = form.querySelector("#checkoutMessage");
+
+    // Show the button only when the cart has items.
+    function refreshButton() {
+        openButton.hidden = !cartItems.querySelector(".cart-item");
+    }
+    new MutationObserver(refreshButton).observe(cartItems, { childList: true });
+    refreshButton();
+
+    openButton.addEventListener("click", async () => {
+        message.textContent = "";
+        closeCart();
+        dialog.showModal();
+
+        const { data } = await localBizClient
+            .from("site_settings")
+            .select("enable_orders, delivery_information")
+            .eq("business_id", currentBusiness.id)
+            .maybeSingle();
+
+        dialog.querySelector("#checkoutDelivery").textContent =
+            data?.delivery_information || "";
+        submit.disabled = data?.enable_orders === false;
+        if (submit.disabled) {
+            message.textContent = "Online ordering is currently unavailable.";
+        }
+    });
+
+    form.querySelector(".secondary").addEventListener("click", () => dialog.close());
+
+    form.addEventListener("submit", async event => {
+        event.preventDefault();
+        submit.disabled = true;
+        submit.textContent = "Placing order...";
+        message.textContent = "";
+
+        const fields = new FormData(form);
+        const items = Object.entries(cart).map(
+            ([product_id, quantity]) => ({ product_id, quantity })
+        );
+
+        try {
+            const { data, error } = await localBizClient.rpc("place_customer_order", {
+                p_business_slug: currentBusiness.slug,
+                p_customer_name: fields.get("name"),
+                p_customer_phone: fields.get("phone"),
+                p_delivery_address: fields.get("address"),
+                p_items: items,
+                p_customer_email: fields.get("email") || null,
+                p_customer_notes: fields.get("notes") || null
+            });
+            if (error) throw error;
+
+            cart = {};
+            saveCart();
+            renderCart();
+            form.reset();
+            dialog.close();
+
+            alert(
+                "Order placed!\n" +
+                "Order reference: " + String(data.order_id).slice(0, 8) +
+                (showPrices ? "\nTotal: " + formatCurrency(data.subtotal) : "") +
+                "\nThe shop will contact you."
+            );
+        } catch (error) {
+            // P0001 is a readable message raised by our database function.
+            message.textContent = error.code === "P0001"
+                ? error.message
+                : "We could not confirm your order. Please contact the shop before trying again.";
+            console.error("Checkout error:", error);
+        } finally {
+            submit.disabled = false;
+            submit.textContent = "Confirm Order";
+        }
+    });
+})();
