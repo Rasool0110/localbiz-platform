@@ -21,6 +21,11 @@
            <button type="button" id="billReload">Reload products</button></p>
         <div id="billLines"></div>
         <h3 id="billTotal"></h3>
+        <div class="form-grid"><div>
+            <label for="billCollected">Amount collected (₹)</label>
+            <input type="number" id="billCollected" min="0.01" step="0.01">
+        </div></div>
+        <p id="billDiscount"></p>
         <p><button type="button" class="primary-button" id="billSave">Payment Received - Save Sale</button>
            <button type="button" id="billPrint" hidden>Print last receipt</button></p>
         <div id="billMessage" class="message" role="status"></div>`;
@@ -90,7 +95,19 @@
             });
         });
         $("billTotal").textContent = bill.size ? "Total: " + money(total()) : "";
+        // A changed bill starts again at full price.
+        $("billCollected").value = bill.size ? total().toFixed(2) : "";
+        showDiscount();
     }
+
+    function showDiscount() {
+        const paid = Number($("billCollected").value);
+        const discount = total() - paid;
+        $("billDiscount").textContent =
+            bill.size && paid > 0 && discount >= 0.005
+                ? "Discount given: " + money(discount) : "";
+    }
+    $("billCollected").addEventListener("input", showDiscount);
 
     $("billAdd").addEventListener("click", () => {
         if (saving) return;
@@ -117,6 +134,12 @@
             showMessage($("billMessage"), "Add at least one product.", "error");
             return;
         }
+        const collected = Number($("billCollected").value);
+        if (!(collected > 0) || collected > total() + 0.005) {
+            showMessage($("billMessage"),
+                "Enter the amount collected, up to " + money(total()) + ".", "error");
+            return;
+        }
         saving = true;
         $("billSave").disabled = true;
 
@@ -127,7 +150,8 @@
             p_items: [...bill].map(([product_id, i]) => ({ product_id, quantity: i.quantity })),
             p_payment_method: $("billPayment").value,
             p_customer_name: $("billName").value || null,
-            p_customer_phone: $("billPhone").value || null
+            p_customer_phone: $("billPhone").value || null,
+            p_amount_collected: collected
         });
 
         saving = false;
@@ -142,6 +166,7 @@
             number: data.order_id.slice(0, 8),
             lines: [...bill.values()],
             total: data.total,
+            discount: data.discount,
             method: $("billPayment").value.toUpperCase(),
             date: new Date().toLocaleString("en-IN")
         };
@@ -162,7 +187,10 @@
         line(body, "Ref " + receipt.number + " | " + receipt.date);
         receipt.lines.forEach(i =>
             line(body, i.name + " - " + i.quantity + " x " + money(i.price)));
-        line(body, "Total: " + money(receipt.total) + " (" + receipt.method + ")", "h3");
+        if (Number(receipt.discount) > 0) {
+            line(body, "Discount: " + money(receipt.discount));
+        }
+        line(body, "Paid: " + money(receipt.total) + " (" + receipt.method + ")", "h3");
         page.print();
     });
 
@@ -185,6 +213,7 @@
         data.payments.forEach(r => line(result,
             r.channel + " / " + r.method.toUpperCase() + ": " + money(r.amount) +
             " (" + r.bills + " bills)"));
+        line(result, "Counter discounts given: " + money(data.discount));
         line(result, "Units sold", "h3");
         if (!data.items.length) line(result, "No units sold.");
         data.items.forEach(r => line(result, r.product + ": " + r.units));
