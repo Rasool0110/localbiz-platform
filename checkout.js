@@ -108,6 +108,7 @@
             cart = {};
             saveCart();
             renderCart();
+            loadProducts().catch(console.error); // show new stock
             form.reset();
             dialog.close();
 
