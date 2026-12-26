@@ -4078,8 +4078,10 @@ appearanceSettingsForm.addEventListener("submit", async event => {
 
         const { data, error } = await localBizClient
             .from("site_settings")
-            .update(payload)
-            .eq("business_id", currentBusinessId)
+            .upsert(
+                { business_id: currentBusinessId, ...payload },
+                { onConflict: "business_id" }
+            )
             .select("business_id");
 
         if (error) throw error;
