@@ -1634,6 +1634,7 @@ function renderProducts() {
       const inCart = cart[String(product.id)] || 0;
 
       addToCart(product.id, quantity);
+      picker.querySelector("input").value = 1;
 
       addButton.textContent =
         inCart + quantity > max ? "Only " + max + " available" : "Added ✓";
