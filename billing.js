@@ -10,17 +10,17 @@
         <h2>Counter Sale</h2>
         <div class="form-grid">
             <div><label for="billBranch">Branch</label><select id="billBranch"></select></div>
-            <div><label for="billProduct">Product</label><select id="billProduct"></select></div>
-            <div><label for="billQty">Quantity</label><input type="number" id="billQty" min="1" step="1" value="1"></div>
+            <div><label for="billSearch">Find product</label><input type="text" id="billSearch" placeholder="Name or SKU"></div>
             <div><label for="billPayment">Payment received by</label>
                 <select id="billPayment"><option value="cash">Cash</option><option value="upi">UPI</option></select></div>
             <div><label for="billName">Customer name (optional)</label><input type="text" id="billName" maxlength="100"></div>
             <div><label for="billPhone">Phone (optional)</label><input type="tel" id="billPhone" maxlength="20"></div>
         </div>
-        <p><button type="button" class="primary-button" id="billAdd">Add to Bill</button>
-           <button type="button" id="billReload">Reload products</button></p>
+        <p>Tap a product to add it to the bill. <button type="button" id="billReload">Reload products</button></p>
+        <div id="billCards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;max-height:420px;overflow-y:auto"></div>
         <div id="billLines"></div>
         <h3 id="billTotal"></h3>
+        <p id="billUpi"></p>
         <div class="form-grid"><div>
             <label for="billCollected">Amount collected (₹)</label>
             <input type="number" id="billCollected" min="0.01" step="0.01">
@@ -61,7 +61,7 @@
         const [branches, items] = await Promise.all([
             localBizClient.from("business_branches").select("id, branch_name")
                 .eq("business_id", currentBusinessId).eq("is_active", true).order("branch_name"),
-            localBizClient.from("products").select("id, product_name, selling_price, discount_percent")
+            localBizClient.from("products").select("id, product_name, sku, product_image_url, selling_price, discount_percent")
                 .eq("business_id", currentBusinessId).order("product_name")
         ]);
         if (branches.error || items.error) {
@@ -72,9 +72,57 @@
             ...p,
             price: Math.round(p.selling_price * (100 - (p.discount_percent || 0))) / 100
         }));
+        const chosen = $("billBranch").value;
         $("billBranch").replaceChildren(...branches.data.map(b => new Option(b.branch_name, b.id)));
-        $("billProduct").replaceChildren(...products.map(p =>
-            new Option(p.product_name + " - " + money(p.price), p.id)));
+        if (branches.data.some(b => b.id === chosen)) $("billBranch").value = chosen;
+        await loadAvailable();
+    }
+
+    let available = new Map();
+    async function loadAvailable() {
+        const branchId = $("billBranch").value;
+        const { data, error } = await localBizClient.from("branch_inventory")
+            .select("product_id, quantity, reserved_quantity")
+            .eq("business_id", currentBusinessId).eq("branch_id", branchId);
+        if (error) return showMessage($("billMessage"), error.message, "error");
+        available = new Map(data.map(r => [r.product_id, r.quantity - r.reserved_quantity]));
+        renderCards();
+    }
+
+    function renderCards() {
+        const text = $("billSearch").value.trim().toLowerCase();
+        $("billCards").replaceChildren(...products
+            .filter(p => (p.product_name + " " + (p.sku || "")).toLowerCase().includes(text))
+            .map(p => {
+                const stock = available.get(p.id) || 0;
+                const card = document.createElement("button");
+                card.type = "button";
+                card.className = "bill-card";
+                card.disabled = stock < 1;
+                card.style.cssText = "border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#0f172a;padding:8px;cursor:pointer;opacity:" + (stock < 1 ? ".5" : "1");
+                if (p.product_image_url) {
+                    const image = document.createElement("img");
+                    image.src = p.product_image_url;
+                    image.alt = "";
+                    image.style.cssText = "width:100%;height:90px;object-fit:contain";
+                    card.appendChild(image);
+                }
+                line(card, p.product_name, "div");
+                line(card, money(p.price), "strong");
+                line(card, stock > 0 ? "Available: " + stock : "Out of stock", "div");
+                card.addEventListener("click", () => setQuantity(p, (bill.get(p.id)?.quantity || 0) + 1));
+                return card;
+            }));
+    }
+
+    function setQuantity(product, quantity) {
+        if (saving) return;
+        const max = available.get(product.id) || 0;
+        const value = Math.min(Math.max(Math.floor(quantity) || 1, 1), max);
+        if (value < 1) return;
+        bill.set(product.id, { name: product.product_name, price: product.price, quantity: value, product });
+        showMessage($("billMessage"), quantity > max ? "Only " + max + " available." : "", quantity > max ? "error" : "");
+        renderBill();
     }
 
     function total() {
@@ -84,8 +132,15 @@
     function renderBill() {
         $("billLines").replaceChildren();
         bill.forEach((item, id) => {
-            const row = line($("billLines"),
-                item.name + " x " + item.quantity + " = " + money(item.price * item.quantity) + " ");
+            const row = line($("billLines"), item.name + " x ");
+            const quantity = document.createElement("input");
+            quantity.type = "number";
+            quantity.min = "1";
+            quantity.value = item.quantity;
+            quantity.style.width = "80px";
+            quantity.setAttribute("aria-label", "Quantity of " + item.name);
+            quantity.addEventListener("change", () => setQuantity(item.product, Number(quantity.value)));
+            row.append(quantity, " = " + money(item.price * item.quantity) + " ");
             const remove = line(row, "Remove", "button");
             remove.type = "button";
             remove.addEventListener("click", () => {
@@ -109,24 +164,27 @@
     }
     $("billCollected").addEventListener("input", showDiscount);
 
-    $("billAdd").addEventListener("click", () => {
-        if (saving) return;
-        const product = products.find(p => p.id === $("billProduct").value);
-        const quantity = Number($("billQty").value);
-        if (!product || !Number.isInteger(quantity) || quantity < 1) {
-            showMessage($("billMessage"), "Choose a product and a whole quantity.", "error");
-            return;
-        }
-        const existing = bill.get(product.id);
-        bill.set(product.id, {
-            name: product.product_name,
-            price: product.price,
-            quantity: quantity + (existing ? existing.quantity : 0)
-        });
-        $("billQty").value = 1;
-        showMessage($("billMessage"), "", "");
+    $("billSearch").addEventListener("input", renderCards);
+    $("billBranch").addEventListener("change", () => {
+        bill = new Map();
         renderBill();
+        loadAvailable();
     });
+
+    // Show the shop's UPI ID when the customer pays by UPI.
+    $("billPayment").addEventListener("change", async () => {
+        $("billUpi").textContent = "";
+        if ($("billPayment").value !== "upi") return;
+        const { data } = await localBizClient.from("payment_details")
+            .select("upi_id, payee_name").eq("business_id", currentBusinessId).maybeSingle();
+        $("billUpi").textContent = data
+            ? "Customer pays to: " + data.upi_id + " (" + data.payee_name + ")"
+            : "Add your UPI ID in Payment Setup.";
+    });
+
+    new IntersectionObserver(entries => {
+        if (entries[0].isIntersecting && !sale.hidden && !saving) loadChoices();
+    }).observe(sale);
 
     $("billSave").addEventListener("click", async () => {
         if (saving) return;
@@ -175,6 +233,7 @@
         $("billName").value = $("billPhone").value = "";
         $("billPrint").hidden = false;
         renderBill();
+        loadAvailable();
         showMessage($("billMessage"), "Sale saved: " + money(data.total), "success");
     });
 
