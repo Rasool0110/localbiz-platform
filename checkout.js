@@ -159,7 +159,7 @@
                 "Order placed!\n" +
                 "Order reference: " + String(data.order_id).slice(0, 8) +
                 (showPrices ? "\nTotal: " + formatCurrency(data.subtotal) : "") +
-                "\nThe shop will contact you."
+                "\nNote this reference to track your order at the bottom of the page."
             );
         } catch (error) {
             // P0001 is a readable message raised by our database function.
@@ -172,4 +172,45 @@
             submit.textContent = "Confirm Order";
         }
     });
+})();
+
+// Shop details, policies and order tracking at the bottom of the storefront.
+(function () {
+    const footer = document.querySelector("footer");
+    const timer = setInterval(async () => {
+        if (!currentBusiness) return;
+        clearInterval(timer);
+
+        const [shop, settings] = await Promise.all([
+            localBizClient.from("businesses")
+                .select("*")
+                .eq("id", currentBusiness.id).maybeSingle(),
+            localBizClient.from("site_settings")
+                .select("policies").eq("business_id", currentBusiness.id).maybeSingle()
+        ]);
+        const b = shop.data || {};
+        const p = settings.data?.policies || {};
+        const add = (label, value) => {
+            if (!value) return;
+            const el = document.createElement("p");
+            el.textContent = label + ": " + value;
+            footer.appendChild(el);
+        };
+
+        const track = document.createElement("a");
+        track.href = "./track.html?store=" + encodeURIComponent(currentBusiness.slug);
+        track.textContent = "Track your order";
+        track.style.display = "block";
+        footer.prepend(track);
+
+        add("Sold by", p.legalName || b.business_name);
+        add("Address", [b.address, b.city].filter(Boolean).join(", "));
+        add("Phone", b.contact_number || b.phone || b.whatsapp_number);
+        add("Email", b.email);
+        add("GSTIN", p.gstin);
+        add("Returns and refunds", p.returns);
+        add("Complaints", [p.grievanceName, p.grievanceContact].filter(Boolean).join(", "));
+        add("Privacy", "Your name, phone and address are used by this shop to handle your order. " +
+            "LocalBiz provides the software.");
+    }, 500);
 })();
