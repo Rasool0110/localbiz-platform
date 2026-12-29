@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Track order</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #f8fafc; color: #1f2937; margin: 0; padding: 16px; }
+  main { max-width: 420px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 12px; }
+  input, button { display: block; width: 100%; box-sizing: border-box; padding: 12px; margin: 6px 0 12px; font-size: 16px; border-radius: 8px; border: 1px solid #cbd5e1; }
+  button { background: #2563eb; color: #fff; border: 0; font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Track your order</h1>
+  <form id="trackForm">
+    <label>Order reference<input name="reference" required minlength="8" maxlength="8"></label>
+    <label>Phone number used for the order<input name="phone" type="tel" required></label>
+    <button type="submit">Check status</button>
+  </form>
+  <div id="result" role="status"></div>
+  <p><a id="back" href="./storefront.html">Back to the shop</a></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./supabase-config.js"></script>
+<script>
+const store = new URLSearchParams(location.search).get("store") || "";
+document.getElementById("back").href = "./storefront.html?store=" + encodeURIComponent(store);
+const labels = { pending: "Waiting for the shop to accept", confirmed: "Accepted",
+  processing: "Being prepared", partially_fulfilled: "Partly handed over",
+  completed: "Completed", rejected: "Rejected", cancelled: "Cancelled" };
+
+document.getElementById("trackForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = new FormData(event.target);
+  const result = document.getElementById("result");
+  result.textContent = "Checking...";
+  const { data, error } = await window.localBizSupabase.rpc("track_order", {
+    p_business_slug: store, p_reference: form.get("reference"), p_phone: form.get("phone")
+  });
+  if (error || !data) {
+    result.textContent = error ? "Unable to check now. Please contact the shop."
+      : "No order found. Check the reference and phone number.";
+    return;
+  }
+  result.replaceChildren();
+  const line = (text, tag = "p") => {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    result.appendChild(el);
+  };
+  line(labels[data.status] || data.status, "h2");
+  line(data.shop + " | " + new Date(data.placed).toLocaleString("en-IN"));
+  (data.items || []).forEach(i => line(i.name + " x " + i.quantity));
+  line("Total: ₹" + Number(data.total).toFixed(2) + " | Payment: " + data.payment.replace("_", " "));
+});
+</script>
+</body>
+</html>
