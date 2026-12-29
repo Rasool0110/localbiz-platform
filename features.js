@@ -39,6 +39,37 @@
         <div class="message" role="status"></div>`);
     appearance.appendChild(design);
 
+    const policy = make("div", `
+        <h3>Shop details and policies</h3>
+        <p>These are shown at the bottom of your storefront.</p>
+        <form class="form-grid">
+            <div><label>Legal business name<input name="legalName" maxlength="150"></label></div>
+            <div><label>GSTIN (if registered)<input name="gstin" maxlength="15"></label></div>
+            <div><label>Complaints contact name<input name="grievanceName" maxlength="100"></label></div>
+            <div><label>Complaints phone or email<input name="grievanceContact" maxlength="100"></label></div>
+            <div class="full-width"><label>Return and refund policy<textarea name="returns" rows="3" maxlength="1000"></textarea></label></div>
+            <div class="full-width"><button type="submit" class="primary-button">Save Shop Details</button></div>
+        </form>
+        <div class="message" role="status"></div>`);
+    appearance.appendChild(policy);
+    const policyForm = policy.querySelector("form");
+    const policyFields = ["legalName", "gstin", "grievanceName", "grievanceContact", "returns"];
+
+    async function loadPolicies() {
+        const { data, error } = await localBizClient.from("site_settings")
+            .select("policies").eq("business_id", currentBusinessId).maybeSingle();
+        if (error) return showMessage(msg(policy), error.message, "error");
+        policyFields.forEach(f => policyForm.elements[f].value = data?.policies?.[f] || "");
+    }
+    policyForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const value = {};
+        policyFields.forEach(f => value[f] = policyForm.elements[f].value.trim());
+        const { error } = await localBizClient.from("site_settings").upsert(
+            { business_id: currentBusinessId, policies: value }, { onConflict: "business_id" });
+        showMessage(msg(policy), error ? error.message : "Shop details saved.", error ? "error" : "success");
+    });
+
     const marketing = make("section", `
         <h2>Marketing</h2>
         <p>Tell us what you want to promote. We will contact you with a price before any ad runs.</p>
@@ -166,6 +197,7 @@
         if (!["platform_admin", "owner", "admin"].includes(currentBusinessRole)) return;
         marketing.hidden = payment.hidden = false;
         loadDesign();
+        loadPolicies();
         loadRequests();
         loadPayment();
     }
