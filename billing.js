@@ -16,7 +16,12 @@
             <div><label for="billName">Customer name (optional)</label><input type="text" id="billName" maxlength="100"></div>
             <div><label for="billPhone">Phone (optional)</label><input type="tel" id="billPhone" maxlength="20"></div>
         </div>
-        <p>Tap a product to add it to the bill. <button type="button" id="billReload">Reload products</button></p>
+        <div class="form-grid">
+            <div><label for="billProduct">Choose from list</label><select id="billProduct"></select></div>
+            <div><label for="billQty">Quantity</label><input type="number" id="billQty" min="1" step="1" value="1"></div>
+        </div>
+        <p><button type="button" class="primary-button" id="billAdd">Add to Bill</button></p>
+        <p>Or tap a product card. <button type="button" id="billReload">Reload products</button></p>
         <div id="billCards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;max-height:420px;overflow-y:auto"></div>
         <div id="billLines"></div>
         <h3 id="billTotal"></h3>
@@ -90,6 +95,15 @@
     }
 
     function renderCards() {
+        const chosenProduct = $("billProduct").value;
+        $("billProduct").replaceChildren(...products.map(p => {
+            const stock = available.get(p.id) || 0;
+            const option = new Option(p.product_name + " - " + money(p.price) +
+                (stock > 0 ? " (" + stock + " available)" : " (out of stock)"), p.id);
+            option.disabled = stock < 1;
+            return option;
+        }));
+        if (products.some(p => p.id === chosenProduct)) $("billProduct").value = chosenProduct;
         const text = $("billSearch").value.trim().toLowerCase();
         $("billCards").replaceChildren(...products
             .filter(p => (p.product_name + " " + (p.sku || "")).toLowerCase().includes(text))
@@ -164,6 +178,16 @@
     }
     $("billCollected").addEventListener("input", showDiscount);
 
+    $("billAdd").addEventListener("click", () => {
+        const product = products.find(p => p.id === $("billProduct").value);
+        const quantity = Number($("billQty").value);
+        if (!product || !Number.isInteger(quantity) || quantity < 1 || !(available.get(product.id) > 0)) {
+            showMessage($("billMessage"), "Choose an in-stock product and a whole quantity.", "error");
+            return;
+        }
+        setQuantity(product, (bill.get(product.id)?.quantity || 0) + quantity);
+        $("billQty").value = 1;
+    });
     $("billSearch").addEventListener("input", renderCards);
     $("billBranch").addEventListener("change", () => {
         bill = new Map();
