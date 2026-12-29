@@ -54,6 +54,49 @@
     const submit = form.querySelector("[type=submit]");
     const message = form.querySelector("#checkoutMessage");
 
+    // Once something is added: a side cart on computers, a bottom bar on phones.
+    const overlay = document.getElementById("cartOverlay");
+    const bar = document.createElement("button");
+    bar.type = "button";
+    bar.id = "cartBar";
+    bar.hidden = true;
+    document.body.appendChild(bar);
+    bar.addEventListener("click", openCart);
+
+    style.textContent += `
+        #cartBar { display: none; }
+        @media (max-width: 999px) {
+            #cartBar:not([hidden]) {
+                display: block; position: fixed; left: 12px; right: 12px; bottom: 12px;
+                z-index: 900; padding: 15px; border: 0; border-radius: 12px;
+                background: var(--primary); color: #fff; font: inherit; font-weight: 700;
+                box-shadow: 0 6px 20px rgba(0,0,0,.25); cursor: pointer;
+            }
+            body.has-cart { padding-bottom: 80px; }
+        }
+        @media (min-width: 1000px) {
+            body.has-cart { padding-right: 340px; }
+            body.has-cart .cart-overlay {
+                display: flex; left: auto; width: 340px; background: none;
+                box-shadow: -4px 0 16px rgba(0,0,0,.12); color: #1f2937;
+            }
+            body.has-cart #closeCartButton, body.has-cart #continueShoppingButton,
+            body.has-cart #openCartButton { display: none; }
+            body.has-cart .product-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+        }`;
+
+    function refreshCartDisplay() {
+        const count = Object.values(cart).reduce((sum, n) => sum + n, 0);
+        document.body.classList.toggle("has-cart", count > 0);
+        bar.hidden = count === 0;
+        const total = document.getElementById("cartSubtotal").textContent;
+        bar.textContent = count + (count === 1 ? " item" : " items") +
+            (showPrices ? " · " + total : "") + " · View cart and order";
+    }
+    new MutationObserver(refreshCartDisplay)
+        .observe(cartItems, { childList: true, subtree: true });
+    refreshCartDisplay();
+
     // Show the button only when the cart has items.
     function refreshButton() {
         openButton.hidden = !cartItems.querySelector(".cart-item");
