@@ -871,6 +871,52 @@ function applyTheme(color, secondaryColor) {
   }
 }
 
+// Only known values are turned into styles.
+function applyDesign(design) {
+  const colour = value => /^#[0-9a-fA-F]{6}$/.test(value || "") ? value : null;
+  const pick = (value, list) => list.includes(value) ? value : null;
+  const rules = [];
+  const add = (selector, property, value) => {
+    if (value) rules.push(selector + "{" + property + ":" + value + "}");
+  };
+
+  add(":root", "--background", colour(design.background));
+  add("body", "background", colour(design.background));
+  add(":root", "--text", colour(design.text));
+  add("body", "color", colour(design.text));
+  add("header", "background", colour(design.header));
+  add(".product-card", "background", colour(design.card));
+
+  const font = pick(design.font, ["Arial", "Georgia", "Verdana", "Trebuchet MS", "Courier New"]);
+  add("body, button, input, textarea", "font-family", font && '"' + font + '", sans-serif');
+
+  const radius = pick(design.radius, ["0", "13", "24"]);
+  add(".product-card, .hero img", "border-radius", radius && radius + "px");
+
+  const columns = pick(design.columns, ["2", "3", "4", "5"]);
+  if (columns) {
+    rules.push("@media(min-width:901px){.product-grid{grid-template-columns:repeat(" + columns + ",minmax(0,1fr))}}");
+  }
+  const mobile = pick(design.mobileColumns, ["1", "2"]);
+  if (mobile) {
+    rules.push("@media(max-width:600px){.product-grid{grid-template-columns:repeat(" + mobile + ",minmax(0,1fr))}}");
+  }
+
+  const banner = pick(design.banner, ["180", "300", "450"]);
+  add(".hero img", "max-height", banner && banner + "px");
+  add(".hero", "text-align", pick(design.align, ["left", "center"]));
+
+  if (design.showCategories === false) {
+    rules.push("#categoryList, h2:has(+ #categoryList){display:none}");
+  }
+  if (design.showVideos === false) add("#promotionalVideoSection", "display", "none !important");
+  if (design.showSearch === false) add("#productSearch", "display", "none");
+
+  const style = document.createElement("style");
+  style.textContent = rules.join("\n");
+  document.head.appendChild(style);
+}
+
 function getCartStorageKey() {
   return currentBusiness
     ? "localbiz_cart_" + currentBusiness.id
@@ -965,7 +1011,7 @@ async function loadBusiness() {
 async function loadSettings() {
   const { data, error } = await localBizClient
     .from("site_settings")
-    .select("theme_color,secondary_color,hero_title,hero_subtitle,show_prices")
+    .select("*")
     .eq("business_id", currentBusiness.id)
     .maybeSingle();
 
@@ -978,6 +1024,7 @@ async function loadSettings() {
     heroSubtitle.textContent = data.hero_subtitle || "";
 
     showPrices = data.show_prices !== false;
+    applyDesign(data.appearance || {});
   }
 }
 async function loadAnnouncements() {
